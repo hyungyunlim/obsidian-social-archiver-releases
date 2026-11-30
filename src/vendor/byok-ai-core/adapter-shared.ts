@@ -1,5 +1,5 @@
 /**
- * What the four provider adapters share: requests through the host transport,
+ * What the provider adapters share: requests through the host transport,
  * error mapping, streamed-text reporting, and the result rules. Internal.
  */
 import type {
@@ -20,6 +20,8 @@ import { BYOK_PROVIDERS, byokAuthHeaders } from './providers';
 export interface AdapterContext {
   provider: ByokProviderId;
   apiKey: string;
+  /** Where requests go: the provider's fixed address, or the user endpoint's own. */
+  baseUrl: string;
   transport: ByokTransport;
 }
 
@@ -51,7 +53,7 @@ export function request(
   options: { stream?: boolean | undefined; signal?: AbortSignal | undefined } = {},
 ): ByokHttpRequest {
   return {
-    url: `${BYOK_PROVIDERS[ctx.provider].baseUrl}${path}`,
+    url: `${ctx.baseUrl}${path}`,
     method,
     headers: {
       ...byokAuthHeaders(ctx.provider, ctx.apiKey),

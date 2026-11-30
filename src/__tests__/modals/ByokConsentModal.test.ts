@@ -29,4 +29,15 @@ describe('ByokConsentModal', () => {
     buttons().find((button) => button.textContent === 'Cancel')?.click();
     await expect(answer).resolves.toBe(false);
   });
+
+  it('names the user\'s own server by address, with no bill or privacy policy', async () => {
+    const answer = openByokConsentModal({} as never, 'openai-compatible', 'http://10.0.0.5:11434/v1');
+    const text = document.body.textContent ?? '';
+    expect(text).toContain('Use your AI server?');
+    expect(text).toContain('10.0.0.5:11434/v1');
+    expect(text).not.toContain('bills');
+    expect(document.querySelector('a')).toBeNull();
+    buttons().find((button) => button.textContent === 'Allow')?.click();
+    await expect(answer).resolves.toBe(true);
+  });
 });

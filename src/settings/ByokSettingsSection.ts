@@ -69,11 +69,13 @@ function providerRows(
   const spec = BYOK_PROVIDERS[provider];
   const service = (): ByokService | null => deps.byok();
   const hasKey = (): boolean => service()?.hasKey(provider) === true;
+  /** The user's own server: an address (+ optional key) instead of a provider key. */
+  const own = spec.userEndpoint;
 
   const keyRow: SettingGroupItem = {
-    name: spec.label,
-    desc: t('byok.settings.keyHint', { provider: spec.label, prefix: spec.keyPrefixHint }),
-    aliases: ['API key', 'BYOK'],
+    name: own ? t('byok.settings.endpoint.name') : spec.label,
+    desc: own ? t('byok.settings.endpoint.desc') : t('byok.settings.keyHint', { provider: spec.label, prefix: spec.keyPrefixHint }),
+    aliases: own ? ['Ollama', 'LM Studio', 'vLLM', 'llama.cpp', 'OpenAI-compatible', 'local AI', 'BYOK'] : ['API key', 'BYOK'],
     visible: supported,
     render: (setting): void => {
       const byok = service();
@@ -96,7 +98,8 @@ function providerRows(
         });
       }
       const ownSecrets = new Set(BYOK_PROVIDER_IDS.map(defaultByokSecretName));
-      const saved = byok.savedSecretNames().filter((name) => !ownSecrets.has(name) && name !== linked);
+      // Never for a user endpoint: another plugin's secret holds no address.
+      const saved = own ? [] : byok.savedSecretNames().filter((name) => !ownSecrets.has(name) && name !== linked);
       if (saved.length > 0) {
         const link = setting.infoEl.createEl('a', { text: t('byok.settings.useSaved'), href: '#' });
         link.addEventListener('click', (event) => {
@@ -112,10 +115,13 @@ function providerRows(
       }
 
       setting.addButton((button) => {
+        const label = own
+          ? (hasKey() ? t('byok.settings.endpoint.change') : t('byok.settings.endpoint.add'))
+          : (hasKey() ? t('byok.settings.replaceKey') : t('byok.settings.addKey'));
         button
-          .setButtonText(hasKey() ? t('byok.settings.replaceKey') : t('byok.settings.addKey'))
+          .setButtonText(label)
           .onClick(async () => {
-            const key = await openByokKeyModal(deps.app, provider);
+            const key = await openByokKeyModal(deps.app, provider, byok.endpointAddress(provider) ?? undefined);
             if (!key) return;
             showStatus('checking');
             showStatus(await byok.saveKey(provider, key));
@@ -123,7 +129,7 @@ function providerRows(
           });
       });
       setting.addButton((button) => {
-        button.setButtonText(t('byok.settings.test')).onClick(async () => {
+        button.setButtonText(own ? t('byok.settings.endpoint.test') : t('byok.settings.test')).onClick(async () => {
           button.setDisabled(true);
           showStatus('checking');
           try {
@@ -134,12 +140,13 @@ function providerRows(
         });
       });
       setting.addExtraButton((button) => {
-        button.setIcon('trash').setTooltip(t('byok.settings.remove')).onClick(async () => {
+        const removeText = own ? t('byok.settings.endpoint.remove') : t('byok.settings.remove');
+        button.setIcon('trash').setTooltip(removeText).onClick(async () => {
           if (!byok.hasKey(provider) && !byok.providerSettings(provider).secretName) return;
           const confirmed = await showConfirmModal(deps.app, {
-            title: t('byok.settings.remove'),
-            message: t('byok.settings.removeConfirm', { provider: spec.label }),
-            confirmText: t('byok.settings.remove'),
+            title: removeText,
+            message: own ? t('byok.settings.endpoint.removeConfirm') : t('byok.settings.removeConfirm', { provider: spec.label }),
+            confirmText: removeText,
             confirmClass: 'danger',
           });
           if (!confirmed) return;
@@ -166,9 +173,10 @@ function providerRows(
     },
   };
 
+  const modelDesc = own ? t('byok.settings.endpoint.modelDesc') : t('byok.settings.model.desc');
   const modelRow: SettingGroupItem = {
     name: t('byok.settings.model.name', { provider: spec.label }),
-    desc: t('byok.settings.model.desc'),
+    desc: modelDesc,
     visible: () => supported() && hasKey(),
     render: (setting): void => {
       const byok = service();
@@ -176,20 +184,28 @@ function providerRows(
       setting.addDropdown((dropdown) => {
         dropdown.selectEl.addClass('sa-mobile-compact-dropdown');
         const chosen = byok.providerSettings(provider).model ?? '';
-        dropdown.addOption('', t('byok.settings.model.recommended'));
+        dropdown.addOption('', own ? t('byok.settings.endpoint.modelAutoBare') : t('byok.settings.model.recommended'));
         if (chosen) dropdown.addOption(chosen, chosen);
         dropdown.setValue(chosen);
         dropdown.onChange(async (value) => {
           await byok.setModel(provider, value || undefined);
-          void describeModel(setting, byok, provider);
+          if (!own) void describeModel(setting, byok, provider);
         });
         void fillModelOptions(dropdown.selectEl, byok, provider, chosen).catch(() => {
           setting.setDesc(t('byok.settings.model.loadFailed'));
         });
       });
-      void describeModel(setting, byok, provider);
+      // A user endpoint's models have no catalog lifecycle to describe.
+      if (!own) void describeModel(setting, byok, provider);
     },
   };
+
+  if (own) {
+    const note = block('AI server notes', (host) => {
+      host.createDiv({ cls: 'setting-item-description', text: t('byok.settings.endpoint.note') });
+    });
+    return [keyRow, modelRow, { ...note, visible: supported }];
+  }
 
   const linksRow = block(`${spec.label} links`, (host) => {
     const links = host.createDiv({ cls: 'setting-item-description' });
@@ -209,11 +225,13 @@ function providerRows(
 }
 
 function statusText(byok: ByokService, provider: ByokProviderId, state: ByokValidationState | null | 'checking'): string {
-  if (state === 'checking') return t('byok.settings.status.checking');
+  const own = BYOK_PROVIDERS[provider].userEndpoint;
+  if (state === 'checking') return own ? t('byok.settings.endpoint.status.checking') : t('byok.settings.status.checking');
   const fingerprint = byok.fingerprint(provider);
-  if (!fingerprint) return t('byok.settings.status.notSet');
-  if (!state) return t('byok.settings.status.unchecked', { fingerprint });
+  if (!fingerprint) return own ? t('byok.settings.endpoint.status.notSet') : t('byok.settings.status.notSet');
+  if (!state) return t(own ? 'byok.settings.endpoint.status.unchecked' : 'byok.settings.status.unchecked', { fingerprint });
   if (state.ok) {
+    if (own) return t('byok.settings.endpoint.status.valid', { fingerprint });
     return state.freeTier
       ? t('byok.settings.status.validFree', { fingerprint })
       : t('byok.settings.status.valid', { fingerprint });
@@ -237,7 +255,9 @@ async function fillModelOptions(
   ]);
   if ('model' in recommended) {
     const first = select.options[0];
-    if (first) first.text = t('byok.settings.model.recommendedNamed', { model: recommended.model });
+    // A user endpoint has no recommendation, only the model a run picks without one.
+    const key = BYOK_PROVIDERS[provider].userEndpoint ? 'byok.settings.endpoint.modelAuto' : 'byok.settings.model.recommendedNamed';
+    if (first) first.text = t(key, { model: recommended.model });
   }
   const present = new Set(Array.from(select.options, (option) => option.value));
   for (const model of models.filter((entry: ByokModelInfo) => !present.has(entry.id))) {

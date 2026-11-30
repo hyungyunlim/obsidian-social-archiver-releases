@@ -26,6 +26,18 @@ export interface ReleaseNote {
  * Minor patches (e.g., 2.3.1, 2.3.2) without entries are silently skipped.
  */
 export const RELEASE_NOTES: Record<string, ReleaseNote> = {
+  '4.12.3': {
+    title: 'Use your own AI server',
+    date: '2026-11-30',
+    notes: `## New
+
+- **Use your own AI server.** Settings › AI API keys has a new row, **Your own AI server (OpenAI-compatible)**, for Ollama, LM Studio, vLLM, llama.cpp or any server with an OpenAI-compatible API. Click **Add server…**, enter its address (\`192.168.1.10:11434\` works; \`http://\` and \`/v1\` are added for you) and an API key only if the server needs one, then **Test connection**. Pick it for AI comments and chat like any other key. The address is kept on this device with the key, never in synced settings, and requests go from Obsidian straight to your server.
+- Research isn't offered with your own server: these models can't search the web, so they would make up their sources.
+
+## Fixes
+
+- **AI comments made with your own key answer in the language you chose**, even when a long post is in another language.`,
+  },
   '4.12.2': {
     title: 'Threads posting turned off, and new shares start at your account default',
     date: '2026-11-23',

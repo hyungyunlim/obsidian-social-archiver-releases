@@ -5,9 +5,10 @@
 import { t } from '../../i18n';
 import { BYOK_PROVIDERS, ByokError, type ByokProviderId } from '../../vendor/byok-ai-core';
 
-/** "OpenAI (my key)" / "OpenAI (내 키)". */
+/** "OpenAI (my key)" / "OpenAI (내 키)"; the user's own server "OpenAI-compatible (my server)". */
 export function byokEngineLabel(provider: ByokProviderId): string {
-  return t('byok.engineLabel', { provider: BYOK_PROVIDERS[provider].label });
+  const { label, userEndpoint } = BYOK_PROVIDERS[provider];
+  return t(userEndpoint ? 'byok.engineLabelEndpoint' : 'byok.engineLabel', { provider: label });
 }
 
 /** A ByokError as one sentence for a Notice; anything else as its message. */
@@ -36,6 +37,7 @@ export function byokErrorMessage(error: unknown, provider?: ByokProviderId): str
     case 'provider_unavailable':
       return t('byok.error.unavailable', vars);
     case 'network':
+      if (id && BYOK_PROVIDERS[id].userEndpoint) return t('byok.error.endpointNetwork');
       return error.hint === 'invalid_key_maybe' ? t('byok.error.networkKeyHint', vars) : t('byok.error.network', vars);
     case 'cancelled':
       return t('byok.error.cancelled', vars);

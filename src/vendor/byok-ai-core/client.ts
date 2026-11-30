@@ -10,10 +10,17 @@ import type { ByokTransport } from './transport';
 import { anthropicAdapter } from './adapter-anthropic';
 import { geminiAdapter } from './adapter-gemini';
 import { openaiAdapter } from './adapter-openai';
-import { openrouterAdapter } from './adapter-openrouter';
+import { openaiCompatibleAdapter, openrouterAdapter } from './adapter-openrouter';
 import { asRecord, readJson, send } from './adapter-shared';
 import { ByokError } from './errors';
-import { BYOK_PROVIDERS, listModelsRequest, parseListModels, validateKeyRequest } from './providers';
+import {
+  BYOK_PROVIDERS,
+  endpointBase,
+  listModelsRequest,
+  parseByokEndpoint,
+  parseListModels,
+  validateKeyRequest,
+} from './providers';
 
 export interface ByokGenerateRequest {
   model: string;
@@ -111,19 +118,38 @@ const ADAPTERS: Readonly<Record<ByokProviderId, ByokAdapter>> = {
   anthropic: anthropicAdapter,
   gemini: geminiAdapter,
   openrouter: openrouterAdapter,
+  'openai-compatible': openaiCompatibleAdapter,
 };
 
+/**
+ * `apiKey` is what the host stored for the provider: a key, or for a user
+ * endpoint the `encodeByokEndpoint` value (address + optional key).
+ */
 export function createByokClient(options: {
   provider: ByokProviderId;
   apiKey: string;
   transport: ByokTransport;
 }): ByokClient {
-  const ctx: AdapterContext = { provider: options.provider, apiKey: options.apiKey.trim(), transport: options.transport };
-  const { provider } = ctx;
+  const { provider } = options;
+  const spec = BYOK_PROVIDERS[provider];
+  const endpoint = spec.userEndpoint ? parseByokEndpoint(options.apiKey) : null;
+  const ctx: AdapterContext = {
+    provider,
+    apiKey: endpoint ? endpoint.apiKey : spec.userEndpoint ? '' : options.apiKey.trim(),
+    baseUrl: endpointBase(provider, endpoint?.baseUrl),
+    transport: options.transport,
+  };
   const adapter = ADAPTERS[provider];
-  const label = BYOK_PROVIDERS[provider].label;
+  const label = spec.label;
+  /** No key, or a user endpoint without a readable address. */
+  const missing = () =>
+    spec.userEndpoint
+      ? !endpoint && new ByokError('invalid_key', `Enter the address of your ${label} server.`, { provider })
+      : !ctx.apiKey && new ByokError('invalid_key', `Enter a ${label} API key.`, { provider });
   const scrub = (error: unknown) => scrubKey(error, ctx.apiKey);
   const guard = async <T>(work: () => Promise<T>): Promise<T> => {
+    const absent = missing();
+    if (absent) throw absent;
     try {
       return await work();
     } catch (error) {
@@ -137,14 +163,15 @@ export function createByokClient(options: {
     return adapter.deepResearch;
   };
   const listModels = async () =>
-    parseListModels(provider, await readJson(ctx, await send(ctx, listModelsRequest(provider, ctx.apiKey))));
+    parseListModels(provider, await readJson(ctx, await send(ctx, listModelsRequest(provider, ctx.apiKey, ctx.baseUrl))));
 
   return {
     provider,
     async validateKey() {
-      if (!ctx.apiKey) return { ok: false, error: new ByokError('invalid_key', `Enter a ${label} API key.`, { provider }) };
+      const absent = missing();
+      if (absent) return { ok: false, error: absent };
       try {
-        const json = await readJson(ctx, await send(ctx, validateKeyRequest(provider, ctx.apiKey)));
+        const json = await readJson(ctx, await send(ctx, validateKeyRequest(provider, ctx.apiKey, ctx.baseUrl)));
         if (provider !== 'openrouter') return { ok: true, models: parseListModels(provider, json) };
         // OpenRouter validates on /key, which reports the tier but no models.
         const freeTier = asRecord(asRecord(json)?.data)?.is_free_tier;
@@ -172,7 +199,7 @@ export function createByokClient(options: {
 }
 
 /**
- * Pattern redaction covers the four providers' key formats; this also removes
+ * Pattern redaction covers the fixed providers' key formats; this also removes
  * the exact key in case a provider echoes one in a format nobody anticipated.
  */
 function scrubKey(error: unknown, apiKey: string): unknown {

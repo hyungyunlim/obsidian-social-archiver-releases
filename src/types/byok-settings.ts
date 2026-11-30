@@ -1,7 +1,8 @@
 /**
- * BYOK settings that live in data.json. Never a key: only the NAME of the
- * Obsidian secret (SecretStorage) holding it, the on/off switch and the
- * chosen model. data.json syncs across devices; each device's SecretStorage
+ * BYOK settings that live in data.json. Never a key, and never a user
+ * endpoint's address (it is stored with its key, `encodeByokEndpoint`): only
+ * the NAME of the Obsidian secret (SecretStorage) holding it, the on/off
+ * switch and the chosen model. data.json syncs across devices; each device's SecretStorage
  * keeps its own key under that name.
  */
 import { BYOK_PROVIDER_IDS, type ByokProviderId } from '../vendor/byok-ai-core';
@@ -31,12 +32,9 @@ function defaultProviderSettings(provider: ByokProviderId): ByokProviderSettings
 }
 
 export const DEFAULT_BYOK_SETTINGS: ByokSettings = {
-  providers: {
-    openai: defaultProviderSettings('openai'),
-    anthropic: defaultProviderSettings('anthropic'),
-    gemini: defaultProviderSettings('gemini'),
-    openrouter: defaultProviderSettings('openrouter'),
-  },
+  providers: Object.fromEntries(
+    BYOK_PROVIDER_IDS.map((provider) => [provider, defaultProviderSettings(provider)]),
+  ) as Record<ByokProviderId, ByokProviderSettings>,
 };
 
 /** Whatever data.json holds → a complete, valid ByokSettings (unknown fields dropped). */

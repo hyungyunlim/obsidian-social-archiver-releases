@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { __setRequestUrlHandler, type RequestUrlParam } from 'obsidian';
-import { createObsidianByokTransport, fetchByokModelCatalog } from '../../../services/byok/ObsidianByokTransport';
+import {
+  createObsidianByokTransport,
+  fetchByokModelCatalog,
+  mayRetryOutsideBrowser,
+} from '../../../services/byok/ObsidianByokTransport';
 
 // Built at runtime: the public mirror's secret scan rejects any key-shaped literal (sk-…).
 const FAKE_KEY = ['sk', 'test-1234567890abcdef'].join('-');
@@ -81,6 +85,35 @@ describe('createObsidianByokTransport', () => {
     expect(calls[0]?.url).toBe('https://api.anthropic.com/v1/messages');
     expect(res.status).toBe(401);
     expect(res.body).toBeNull();
+  });
+
+  it('asks requestUrl again when the browser refuses the user\'s own server (CORS, plain http)', async () => {
+    window.fetch = vi.fn(async () => {
+      throw new TypeError('Failed to fetch');
+    }) as typeof window.fetch;
+    __setRequestUrlHandler(async (params) => {
+      calls.push(params);
+      return requestUrlAnswer(200, '{"choices":[{"message":{"content":"ok"}}]}');
+    });
+    const res = await createObsidianByokTransport()({
+      url: 'http://192.168.1.10:11434/v1/chat/completions',
+      method: 'POST',
+      headers: {},
+      body: '{}',
+      stream: true,
+    });
+    expect(calls.map((call) => call.url)).toEqual(['http://192.168.1.10:11434/v1/chat/completions']);
+    expect(res.status).toBe(200);
+    expect(res.body).toBeNull();
+  });
+
+  it('retries outside the browser only for Anthropic and addresses that are no fixed provider\'s', () => {
+    expect(mayRetryOutsideBrowser('https://api.anthropic.com/v1/messages')).toBe(true);
+    expect(mayRetryOutsideBrowser('http://localhost:11434/v1/chat/completions')).toBe(true);
+    expect(mayRetryOutsideBrowser('https://api.openai.com.evil.example/v1/responses')).toBe(true);
+    expect(mayRetryOutsideBrowser('https://api.openai.com/v1/responses')).toBe(false);
+    expect(mayRetryOutsideBrowser('https://openrouter.ai/api/v1/chat/completions')).toBe(false);
+    expect(mayRetryOutsideBrowser('https://generativelanguage.googleapis.com/v1beta/models/x:streamGenerateContent')).toBe(false);
   });
 
   it('rethrows a fetch failure for other providers, and any failure after an abort', async () => {

@@ -1877,7 +1877,8 @@ export default class SocialArchiverPlugin extends Plugin {
       store: createObsidianByokStore(this.app),
       transport: createObsidianByokTransport(),
       fetchRemoteCatalog: () => fetchByokModelCatalog(API_ENDPOINT),
-      requestConsent: (provider) => openByokConsentModal(this.app, provider),
+      requestConsent: (provider) =>
+        openByokConsentModal(this.app, provider, this.byokService?.endpointAddress(provider) ?? undefined),
       notify: (message) => {
         new Notice(message, 8000);
       },

@@ -130,7 +130,7 @@ export function extractDataSjs(html: string): string[] {
 	let match: RegExpExecArray | null;
 
 	while ((match = regex.exec(html)) !== null) {
-		scripts.push(match[1]);
+		scripts.push(match[1] ?? '');
 	}
 
 	return scripts;

@@ -92,6 +92,7 @@ import { Setting } from 'obsidian';
 import { byokSettingDefinitions } from '../../../settings/ByokSettingsSection';
 import { openByokKeyModal } from '../../../modals/ByokKeyModal';
 import { pickSavedSecret } from '../../../modals/ByokSecretPickerModal';
+import { encodeByokEndpoint } from '../../../vendor/byok-ai-core';
 import { FAKE_OPENAI_KEY, byokFixture, openaiModels } from './byokTestKit';
 
 // Built at runtime: the public mirror's secret scan rejects any key-shaped literal (sk-…).
@@ -170,7 +171,7 @@ describe('AI API keys settings', () => {
     button(row(container, 'OpenAI'), 'Add key…')?.click();
     await vi.waitFor(() => expect(row(container, 'OpenAI')?.textContent).toContain('Key works (…cdef).'));
 
-    expect(openByokKeyModal).toHaveBeenCalledWith(fixture.app, 'openai');
+    expect(openByokKeyModal).toHaveBeenCalledWith(fixture.app, 'openai', undefined);
     expect(fixture.app.secretStorage.getSecret('social-archiver-openai')).toBe(FAKE_OPENAI_KEY);
     expect(fixture.holder.settings.byok.providers.openai.secretName).toBe('social-archiver-openai');
     expect(container.textContent).not.toContain(FAKE_OPENAI_KEY);
@@ -195,6 +196,25 @@ describe('AI API keys settings', () => {
 
     expect(fixture.app.secretStorage.getSecret('social-archiver-openai')).toBe(FAKE_OPENAI_KEY);
     expect(fixture.app.secretStorage.getSecret('shared-openai')).toBe(SHARED_KEY);
+  });
+
+  it('offers the user\'s own server with an address instead of a key, its host as the fingerprint', async () => {
+    const fixture = byokFixture({ answer: () => openaiModels('llama3.1:8b') });
+    const container = renderFor(fixture);
+    const name = 'Your own AI server (OpenAI-compatible)';
+    expect(row(container, name)?.textContent).toContain('No server on this device.');
+    expect(container.textContent).toContain('OLLAMA_CONTEXT_LENGTH');
+
+    vi.mocked(openByokKeyModal).mockResolvedValue(encodeByokEndpoint({ baseUrl: 'http://10.0.0.5:11434' }));
+    button(row(container, name), 'Add server…')?.click();
+    await vi.waitFor(() => expect(row(container, name)?.textContent).toContain('Connected (10.0.0.5:11434).'));
+    expect(openByokKeyModal).toHaveBeenCalledWith(fixture.app, 'openai-compatible', undefined);
+
+    const rerendered = renderFor(fixture);
+    button(row(rerendered, name), 'Change server…')?.click();
+    await vi.waitFor(() => expect(openByokKeyModal).toHaveBeenLastCalledWith(fixture.app, 'openai-compatible', 'http://10.0.0.5:11434/v1'));
+    expect(row(rerendered, 'OpenAI-compatible model')).toBeDefined();
+    expect(link(row(rerendered, name), 'Use a key already saved in Obsidian…')).toBeUndefined();
   });
 
   it('changes nothing when the key modal is cancelled', async () => {

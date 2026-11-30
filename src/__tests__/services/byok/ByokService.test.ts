@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ByokError } from '../../../vendor/byok-ai-core';
+import { ByokError, encodeByokEndpoint } from '../../../vendor/byok-ai-core';
 import { normalizeByokSettings } from '../../../types/byok-settings';
 import { FAKE_OPENAI_KEY, byokFixture, openaiAnswer, openaiModels, readyOpenAI } from './byokTestKit';
 
@@ -258,5 +258,41 @@ describe('ByokService keys and capability', () => {
 
     // data.json round trip: only names, switches and models.
     expect(JSON.stringify(fixture.holder.settings)).not.toContain(FAKE_OPENAI_KEY);
+  });
+});
+
+describe('ByokService and the user\'s own server', () => {
+  const SERVER_MODELS = { status: 200, json: { object: 'list', data: [{ id: 'llama3.1:8b' }, { id: 'nomic-embed-text' }] } };
+
+  it('keeps address and key in secret storage only, and never offers research or advertises it to other devices', async () => {
+    const fixture = byokFixture({ answer: () => SERVER_MODELS });
+    const stored = encodeByokEndpoint({ baseUrl: '192.168.1.10:11434', apiKey: 'local-secret-key' });
+    expect(stored).not.toBeNull();
+    const state = await fixture.service.saveKey('openai-compatible', stored ?? '');
+    expect(state).toMatchObject({ ok: true });
+    expect(fixture.transport.calls[0]).toMatchObject({
+      url: 'http://192.168.1.10:11434/v1/models',
+      headers: { Authorization: 'Bearer local-secret-key' },
+    });
+    expect(fixture.service.fingerprint('openai-compatible')).toBe('192.168.1.10:11434');
+    expect(fixture.service.endpointAddress('openai-compatible')).toBe('http://192.168.1.10:11434/v1');
+    expect(await fixture.service.setEnabled('openai-compatible', true)).toBe(true);
+
+    expect(fixture.service.readyProviders()).toEqual(['openai-compatible']);
+    expect(fixture.service.researchProviders()).toEqual([]);
+    expect(await fixture.service.buildProviderCapabilities()).toEqual([]);
+    expect((await fixture.service.listModels('openai-compatible')).map((model) => model.id)).toEqual(['llama3.1:8b']);
+
+    const settings = JSON.stringify(fixture.holder.settings);
+    expect(settings).not.toContain('192.168.1.10');
+    expect(settings).not.toContain('local-secret-key');
+  });
+
+  it('refuses a secret that holds no address (another plugin\'s key linked by a synced setting)', async () => {
+    const fixture = byokFixture({ answer: () => SERVER_MODELS });
+    fixture.app.secretStorage.setSecret('social-archiver-openai', FAKE_OPENAI_KEY);
+    const state = await fixture.service.setSecretName('openai-compatible', 'social-archiver-openai');
+    expect(state).toMatchObject({ ok: false, code: 'invalid_key' });
+    expect(fixture.transport.calls).toHaveLength(0);
   });
 });

@@ -1,14 +1,17 @@
 /**
- * OpenRouter, OpenAI-compatible `POST /api/v1/chat/completions` (docs checked
+ * Chat Completions: OpenRouter and the user's own OpenAI-compatible server.
+ *
+ * OpenRouter, `POST /api/v1/chat/completions` (docs checked
  * 2026-11-04). Web search = the `web` plugin (native search for Anthropic,
  * Google, OpenAI models, Exa for the rest), results as `url_citation`
  * annotations. A failure after the 200 is committed arrives as a chunk with a
  * top-level `error`; `: OPENROUTER PROCESSING` keep-alive comments are skipped
  * by the SSE parser; usage comes in the last chunk.
  */
-import type { ByokGenerateRequest, ByokGenerateResult } from './client';
+import type { ByokGenerateHandlers, ByokGenerateRequest, ByokGenerateResult } from './client';
 import type { ByokProviderId } from './providers';
 import {
+  type AdapterContext,
   type ByokAdapter,
   type JsonRecord,
   asRecord,
@@ -40,19 +43,45 @@ function requestBody(req: ByokGenerateRequest) {
   };
 }
 
+/**
+ * A user endpoint (Ollama, LM Studio, vLLM, llama.cpp…): the plain request
+ * every one of them takes. No web search, no OpenRouter fields, and
+ * ponytail: no token cap — vLLM rejects one above its context window, and a
+ * local run costs nothing; add `max_tokens` if runaway answers show up.
+ */
+function endpointRequestBody(req: ByokGenerateRequest) {
+  return {
+    model: req.model,
+    messages: promptToMessages({ system: req.system, context: req.context ?? '', messages: [...req.messages] }),
+    ...(req.temperature === undefined ? {} : { temperature: req.temperature }),
+    stream: Boolean(req.stream),
+  };
+}
+
 export const openrouterAdapter: ByokAdapter = {
-  async generate(ctx, req, handlers) {
-    const res = await send(ctx, request(ctx, 'POST', '/chat/completions', requestBody(req), req));
-    const report = streamReporter(handlers);
-    const answer = completionAccumulator(ctx.provider, report.text);
-    if (req.stream) {
-      await readSseFrames(ctx.provider, res, (frame) => answer.add(frameJson(frame), 'delta'), req.signal);
-    } else {
-      answer.add(asRecord(await readJson(ctx, res)), 'message');
-    }
-    return answer.result(req.model);
-  },
+  generate: (ctx, req, handlers) => chatCompletion(ctx, req, handlers, requestBody(req)),
 };
+
+export const openaiCompatibleAdapter: ByokAdapter = {
+  generate: (ctx, req, handlers) => chatCompletion(ctx, req, handlers, endpointRequestBody(req)),
+};
+
+async function chatCompletion(
+  ctx: AdapterContext,
+  req: ByokGenerateRequest,
+  handlers: ByokGenerateHandlers,
+  body: unknown,
+): Promise<ByokGenerateResult> {
+  const res = await send(ctx, request(ctx, 'POST', '/chat/completions', body, req));
+  const report = streamReporter(handlers);
+  const answer = completionAccumulator(ctx.provider, report.text);
+  if (req.stream) {
+    await readSseFrames(ctx.provider, res, (frame) => answer.add(frameJson(frame), 'delta'), req.signal);
+  } else {
+    answer.add(asRecord(await readJson(ctx, res)), 'message');
+  }
+  return answer.result(req.model);
+}
 
 /** Stream chunks (`delta`) or one completion (`message`) → result. */
 function completionAccumulator(provider: ByokProviderId, onText: (text: string) => void) {
@@ -86,7 +115,8 @@ function completionAccumulator(provider: ByokProviderId, onText: (text: string) 
     },
     result(requestedModel: string): ByokGenerateResult {
       return finishResult(provider, {
-        text,
+        // Local reasoning models (DeepSeek-R1, Qwen 3) may put their thinking inline.
+        text: text.replace(/^\s*<think>[\s\S]*?<\/think>/, ''),
         model: model ?? requestedModel,
         usage: usageOf({
           inputTokens: num(usage?.prompt_tokens),

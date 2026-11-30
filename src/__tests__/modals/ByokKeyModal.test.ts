@@ -81,3 +81,42 @@ describe('ByokKeyModal', () => {
     await expect(pending).resolves.toBe(KEY);
   });
 });
+
+describe('ByokKeyModal for the user\'s own server', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  function openServer(address?: string) {
+    const onResult = vi.fn();
+    const modal = new ByokKeyModal({} as never, 'openai-compatible', onResult, address);
+    modal.open();
+    const [addressInput, keyInput] = Array.from(modal.contentEl.querySelectorAll('input'));
+    const save = modal.contentEl.querySelector('button.mod-cta') as HTMLButtonElement;
+    return { modal, onResult, addressInput: addressInput as HTMLInputElement, keyInput: keyInput as HTMLInputElement, save };
+  }
+
+  it('asks for an address and an optional key, prefilling only the address', () => {
+    const { modal, addressInput, keyInput } = openServer('http://10.0.0.5:11434/v1');
+    expect(modal.titleEl.textContent).toBe('Your own AI server');
+    expect(addressInput.value).toBe('http://10.0.0.5:11434/v1');
+    expect(keyInput.type).toBe('password');
+    expect(keyInput.value).toBe('');
+  });
+
+  it('refuses something that is not an address and stays open', () => {
+    const { modal, onResult, addressInput, save } = openServer();
+    addressInput.value = 'ftp://box/v1';
+    save.click();
+    expect(onResult).not.toHaveBeenCalled();
+    expect(modal.contentEl.textContent).toContain('http://192.168.1.10:11434');
+  });
+
+  it('resolves address and key stored together', () => {
+    const { onResult, addressInput, keyInput, save } = openServer();
+    addressInput.value = 'localhost:1234';
+    keyInput.value = ' lm-key ';
+    save.click();
+    expect(onResult).toHaveBeenCalledWith(JSON.stringify({ v: 1, baseUrl: 'http://localhost:1234/v1', apiKey: 'lm-key' }));
+  });
+});

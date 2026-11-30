@@ -8,10 +8,13 @@ import { Modal, Platform, type App } from 'obsidian';
 import { BYOK_PROVIDERS, type ByokProviderId } from '../vendor/byok-ai-core';
 import { t } from '../i18n';
 
-/** Resolves true when the user allows the provider (never with the modal itself). */
-export function openByokConsentModal(app: App, provider: ByokProviderId): Promise<boolean> {
+/**
+ * Resolves true when the user allows the provider (never with the modal
+ * itself). `address`: a user endpoint's server, named instead of a brand.
+ */
+export function openByokConsentModal(app: App, provider: ByokProviderId, address?: string): Promise<boolean> {
   return new Promise((resolve) => {
-    new ByokConsentModal(app, provider, resolve).open();
+    new ByokConsentModal(app, provider, resolve, address).open();
   });
 }
 
@@ -22,6 +25,7 @@ export class ByokConsentModal extends Modal {
     app: App,
     private readonly provider: ByokProviderId,
     private readonly onDecide: (accepted: boolean) => void,
+    private readonly address?: string,
   ) {
     super(app);
   }
@@ -32,15 +36,18 @@ export class ByokConsentModal extends Modal {
     const vars = { provider: spec.label };
     contentEl.empty();
     modalEl.addClass('social-archiver-modal', Platform.isMobile ? 'cm-mobile' : 'cm-desktop');
-    this.setTitle(t('byok.consent.title', vars));
+    // The user's own server: no brand, bill or privacy policy to name.
+    const own = spec.userEndpoint;
+    this.setTitle(own ? t('byok.consent.endpointTitle') : t('byok.consent.title', vars));
 
-    contentEl.createEl('p', { text: t('byok.consent.intro', vars) });
+    const address = this.address?.replace(/^https?:\/\//, '') ?? spec.label;
+    contentEl.createEl('p', { text: own ? t('byok.consent.endpointIntro', { address }) : t('byok.consent.intro', vars) });
     const list = contentEl.createEl('ul');
     list.createEl('li', { text: t('byok.consent.itemContent') });
     list.createEl('li', { text: t('byok.consent.itemQuestion') });
-    contentEl.createEl('p', { text: t('byok.consent.billing', vars) });
+    if (!own) contentEl.createEl('p', { text: t('byok.consent.billing', vars) });
     contentEl.createEl('p', { text: t('byok.consent.key') });
-    contentEl.createEl('p').createEl('a', { text: t('byok.consent.privacy', vars), href: spec.privacyUrl });
+    if (!own) contentEl.createEl('p').createEl('a', { text: t('byok.consent.privacy', vars), href: spec.privacyUrl });
 
     const buttons = contentEl.createDiv({ cls: 'modal-button-container' });
     buttons.createEl('button', { text: t('byok.consent.cancel') }).addEventListener('click', () => this.decide(false));

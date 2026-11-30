@@ -5,9 +5,16 @@
  * headers carry the key: nothing here logs a request.
  */
 import { requestUrl } from 'obsidian';
-import { BYOK_PROVIDERS, type ByokHttpRequest, type ByokHttpResponse, type ByokTransport } from '../../vendor/byok-ai-core';
+import {
+  BYOK_CATALOG_PROVIDER_IDS,
+  BYOK_PROVIDERS,
+  type ByokHttpRequest,
+  type ByokHttpResponse,
+  type ByokTransport,
+} from '../../vendor/byok-ai-core';
 
 const ANTHROPIC_ORIGIN = new URL(BYOK_PROVIDERS.anthropic.baseUrl).origin;
+const FIXED_ORIGINS = BYOK_CATALOG_PROVIDER_IDS.map((provider) => new URL(BYOK_PROVIDERS[provider].baseUrl).origin);
 
 export function createObsidianByokTransport(): ByokTransport {
   return async (req) => {
@@ -15,13 +22,22 @@ export function createObsidianByokTransport(): ByokTransport {
     try {
       return await viaFetch(req);
     } catch (error) {
-      // Anthropic sends its 4xx without CORS headers, so the browser hides a
-      // bad-key answer behind a network error. requestUrl is not bound by
-      // CORS: ask once more there and hand the core the real answer.
-      if (req.signal?.aborted || !req.url.startsWith(ANTHROPIC_ORIGIN)) throw error;
+      // requestUrl is not bound by CORS or mixed content: ask once more there
+      // (no live text) when the browser may have hidden a real answer.
+      if (req.signal?.aborted || !mayRetryOutsideBrowser(req.url)) throw error;
       return viaRequestUrl(req);
     }
   };
+}
+
+/**
+ * Anthropic sends its 4xx without CORS headers, so the browser hides a
+ * bad-key answer behind a network error. The user's own server (any address
+ * but the fixed providers') may allow no browser origin, or be plain http
+ * that the app page may not fetch.
+ */
+export function mayRetryOutsideBrowser(url: string): boolean {
+  return url.startsWith(ANTHROPIC_ORIGIN) || !FIXED_ORIGINS.some((origin) => url.startsWith(`${origin}/`));
 }
 
 /** No streaming and no abort: the whole answer at once (the core drops one that arrives after an abort). */

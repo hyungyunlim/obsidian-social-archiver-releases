@@ -21,7 +21,7 @@ import type { PostData } from '../../types/post';
 import type { AICli } from '../../utils/ai-cli';
 
 const target = { post: { filePath: 'Social Archives/post.md' } as PostData, budget: vi.fn(), save: vi.fn() } as unknown as AICommentTarget;
-const byok = (providers: string[]) => ({ readyProviders: () => providers }) as unknown as ByokService;
+const byok = (providers: string[]) => ({ readyProviders: () => providers, researchProviders: () => providers }) as unknown as ByokService;
 
 function open(providers: string[], clis: AICli[] = []) {
   const runner = { runQuick: vi.fn(async () => undefined), startDeep: vi.fn(async () => undefined) };

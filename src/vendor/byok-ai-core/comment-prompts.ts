@@ -501,6 +501,26 @@ ALL format labels and headers MUST be in ${langName}.`;
 - "Overall Assessment" → "${labels.overallAssessment}"`;
 }
 
+/** The types that answer ABOUT the content; reformat must keep its words, translations name their own target. */
+const LANGUAGE_REMINDER_TYPES: ReadonlySet<string> = new Set([
+	'summary', 'factcheck', 'critique', 'keypoints', 'sentiment', 'connections', 'glossary',
+]);
+
+/**
+ * The output language once more, after the content. The directive sits above
+ * the content, and a long post in another language that comes last pulls some
+ * models (Codex) into that language: 24 of 2,265 Korean summaries came back in
+ * Japanese or Arabic (feedback #281). Empty for 'auto' and unmapped codes.
+ */
+function getClosingLanguageReminder(
+	outputLanguage: AIOutputLanguage | (string & {}),
+	type: string,
+): string {
+	const langName = LANGUAGE_FULL_NAMES[outputLanguage as Exclude<AIOutputLanguage, 'auto'>];
+	if (!langName || !LANGUAGE_REMINDER_TYPES.has(type)) return '';
+	return `\n\nWrite your response in ${langName}, whatever language the content above is in.`;
+}
+
 /**
  * Resolve the format-label set for a language code. 'auto' and any unmapped
  * code (e.g. a modal chip not yet in FORMAT_LABELS) fall back to English labels
@@ -977,5 +997,5 @@ Content:
 	// the structural replaces above never re-scan the large content payload.
 	prompt = prompt.replace(/\{\{content\}\}/g, content);
 
-	return prompt;
+	return prompt + getClosingLanguageReminder(outputLanguage, type);
 }

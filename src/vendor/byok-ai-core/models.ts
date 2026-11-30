@@ -144,6 +144,8 @@ export const BUNDLED_MODEL_CATALOG: ByokModelCatalog = {
       deprecated: [],
       retired: ['openai/o3-deep-research*', 'openai/o4-mini-deep-research*'],
     },
+    // The user's own server: the catalog cannot know it. Runs take the user's model, else the highest listed.
+    'openai-compatible': { preferences: { comment: [], chat: [], research: [], deepResearch: [] }, deprecated: [], retired: [] },
   },
 };
 
@@ -152,14 +154,24 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_ENTRIES = 50;
 /** Complete by construction: the bundled catalog's type requires every provider. */
 const PROVIDERS = Object.keys(BUNDLED_MODEL_CATALOG.providers) as ByokProviderId[];
+/** A user endpoint (`BYOK_PROVIDERS[p].userEndpoint`; a type-only import rule keeps the spec out of this file). */
+const USER_ENDPOINT: ByokProviderId = 'openai-compatible';
 
-/** Strict: any violation → null (the caller keeps its last good or the bundled catalog). Unknown fields are dropped. */
+/**
+ * Strict: any violation → null (the caller keeps its last good or the bundled
+ * catalog). Unknown fields are dropped. A user endpoint is never read from a
+ * remote catalog (none names it): it always gets the bundled empty entry.
+ */
 export function parseModelCatalog(value: unknown): ByokModelCatalog | null {
   const root = asRecord(value);
   const providersIn = asRecord(root?.providers);
   if (root?.schemaVersion !== 1 || !isDate(root.updatedAt) || !providersIn) return null;
   const providers = {} as Record<ByokProviderId, ByokProviderModels>;
   for (const provider of PROVIDERS) {
+    if (provider === USER_ENDPOINT) {
+      providers[provider] = BUNDLED_MODEL_CATALOG.providers[provider];
+      continue;
+    }
     const parsed = parseProviderModels(providersIn[provider]);
     if (!parsed) return null;
     providers[provider] = parsed;

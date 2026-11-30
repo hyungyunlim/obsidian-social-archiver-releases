@@ -97,7 +97,7 @@ export function aiConversationEntries(context: AIConversationContext): AIConvers
   const byok = getByokService();
   const archiveId = resolvePostArchiveId(plugin.app, post);
   const chatOk = chatAvailableFor(plugin, post);
-  const researchOk = (byok?.readyProviders().length ?? 0) > 0 || mayHaveCli();
+  const researchOk = (byok?.researchProviders().length ?? 0) > 0 || mayHaveCli();
   const entries: AIConversationEntry[] = [];
   if (chatOk) {
     entries.push({ icon: 'message-square', title: t('byok.menu.chat'), onSelect: () => openChat(context) });

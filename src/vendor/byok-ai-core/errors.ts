@@ -186,6 +186,8 @@ const PROVIDER_RULES: Readonly<
     if (status === 403) return /country|region|territor/.test(text) ? 'region_blocked' : 'content_blocked'; // moderation, guardrails
     return undefined;
   },
+  // Servers differ too much for more than the status (byStatus).
+  'openai-compatible': () => undefined,
 };
 
 function byStatus(status: number, codes: string): ByokErrorCode {
@@ -213,6 +215,9 @@ function isModelGone(provider: ByokProviderId, status: number, text: string): bo
         !/data policy/.test(text) &&
         /not a valid model|no endpoints found|model[^.]* not found|unknown model/.test(text)
       );
+    case 'openai-compatible':
+      // Ollama: 404 `model "x" not found, try pulling it first`; vLLM: 404 `The model `x` does not exist.`
+      return (status === 400 || status === 404) && /model[^.]*(?:not found|does not exist|not loaded)|unknown model/.test(text);
   }
 }
 

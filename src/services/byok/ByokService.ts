@@ -16,6 +16,7 @@ import {
   capabilityModelOptions,
   createByokEngine,
   modelLifecycle,
+  parseByokEndpoint,
   toStoredProviderId,
   type ByokClient,
   type ByokEngine,
@@ -106,6 +107,16 @@ export class ByokService {
   readyProviders(): ByokProviderId[] {
     if (!this.isSupported()) return [];
     return BYOK_PROVIDER_IDS.filter((provider) => this.isEnabled(provider) && this.hasKey(provider));
+  }
+
+  /** Ready providers that can search the web: research needs sources (a local model would invent them). */
+  researchProviders(): ByokProviderId[] {
+    return this.readyProviders().filter((provider) => BYOK_PROVIDERS[provider].capabilities.webSearch);
+  }
+
+  /** A user endpoint's stored address (to prefill a change), never its key. */
+  endpointAddress(provider: ByokProviderId): string | null {
+    return parseByokEndpoint(this.deps.keyStore.getKey(provider))?.baseUrl ?? null;
   }
 
   // ── Settings ──────────────────────────────────────────────────────────
@@ -303,7 +314,10 @@ export class ByokService {
    * fingerprint.
    */
   async buildProviderCapabilities(): Promise<AICommentProviderCapability[]> {
-    const ready = this.readyProviders();
+    // ponytail: never a user endpoint — requesters with byok-providers-v1 that
+    // predate it would list an id they cannot name. Advertise it behind a new
+    // requester capability when "Ask my desktop" should reach a local server.
+    const ready = this.readyProviders().filter((provider) => !BYOK_PROVIDERS[provider].userEndpoint);
     if (ready.length === 0) return [];
     const catalog = await this.engine.getCatalog();
     return Promise.all(

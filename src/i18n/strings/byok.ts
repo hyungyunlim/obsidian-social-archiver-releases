@@ -7,6 +7,7 @@ import type { LocaleText } from '../index';
 
 export const byokStrings = {
   'byok.engineLabel': { en: '{provider} (my key)', ko: '{provider} (내 키)' },
+  'byok.engineLabelEndpoint': { en: '{provider} (my server)', ko: '{provider} (내 서버)' },
   'byok.unsupported': {
     en: 'Your own API keys need Obsidian 1.11.4 or later (secure secret storage).',
     ko: '내 API 키를 쓰려면 Obsidian 1.11.4 이상이 필요해요(안전한 비밀 저장소).',
@@ -19,8 +20,8 @@ export const byokStrings = {
   // Settings
   'byok.settings.heading': { en: 'AI API keys', ko: 'AI API 키' },
   'byok.settings.desc': {
-    en: 'Use AI with your own OpenAI, Anthropic, Gemini or OpenRouter key: AI comments now, chat and research on archived posts. Requests go straight from this device to the provider and are billed to your account. Keys stay in Obsidian’s secret storage on this device and never reach Social Archiver.',
-    ko: '내 OpenAI, Anthropic, Gemini, OpenRouter 키로 AI를 사용하세요. 보관한 글에 AI 코멘트, 채팅, 리서치를 쓸 수 있어요. 요청은 이 기기에서 제공업체로 바로 가고 내 계정에 청구돼요. 키는 이 기기의 Obsidian 비밀 저장소에만 있고 Social Archiver로 전송되지 않아요.',
+    en: 'Use AI with your own OpenAI, Anthropic, Gemini or OpenRouter key, or your own AI server (Ollama, LM Studio and other OpenAI-compatible servers): AI comments, chat and research on archived posts. Requests go straight from this device to the provider or server; providers bill your account. Keys and server addresses stay in Obsidian’s secret storage on this device and never reach Social Archiver.',
+    ko: '내 OpenAI, Anthropic, Gemini, OpenRouter 키나 내 AI 서버(Ollama, LM Studio 등 OpenAI 호환 서버)로 AI를 사용하세요. 보관한 글에 AI 코멘트, 채팅, 리서치를 쓸 수 있어요. 요청은 이 기기에서 제공업체나 서버로 바로 가고, 제공업체는 내 계정에 청구해요. 키와 서버 주소는 이 기기의 Obsidian 비밀 저장소에만 있고 Social Archiver로 전송되지 않아요.',
   },
   'byok.settings.keyHint': {
     en: 'Paste your {provider} API key ({prefix}…).',
@@ -44,6 +45,49 @@ export const byokStrings = {
   'byok.keyModal.empty': { en: 'Paste a key first.', ko: '먼저 키를 붙여넣으세요.' },
   'byok.keyModal.save': { en: 'Save', ko: '저장' },
   'byok.keyModal.cancel': { en: 'Cancel', ko: '취소' },
+
+  // The user's own OpenAI-compatible server
+  'byok.settings.endpoint.name': { en: 'Your own AI server (OpenAI-compatible)', ko: '내 AI 서버(OpenAI 호환)' },
+  'byok.settings.endpoint.desc': {
+    en: 'Ollama, LM Studio, vLLM, llama.cpp or any OpenAI-compatible API, on this computer, your network or the web. Enter its address; add a key only if the server asks for one.',
+    ko: 'Ollama, LM Studio, vLLM, llama.cpp 등 OpenAI 호환 API 서버예요. 이 컴퓨터, 내 네트워크, 웹 어디에 있어도 돼요. 주소를 입력하고, 서버가 요구할 때만 키를 넣으세요.',
+  },
+  'byok.settings.endpoint.add': { en: 'Add server…', ko: '서버 추가…' },
+  'byok.settings.endpoint.change': { en: 'Change server…', ko: '서버 변경…' },
+  'byok.settings.endpoint.test': { en: 'Test connection', ko: '연결 확인' },
+  'byok.settings.endpoint.remove': { en: 'Remove server', ko: '서버 삭제' },
+  'byok.settings.endpoint.removeConfirm': {
+    en: 'Remove this AI server from this device?',
+    ko: '이 기기에서 AI 서버를 삭제할까요?',
+  },
+  'byok.settings.endpoint.status.notSet': { en: 'No server on this device.', ko: '이 기기에 서버가 없어요.' },
+  'byok.settings.endpoint.status.unchecked': {
+    en: 'Server saved ({fingerprint}), not checked yet.',
+    ko: '서버 저장됨({fingerprint}), 아직 확인 전이에요.',
+  },
+  'byok.settings.endpoint.status.valid': { en: 'Connected ({fingerprint}).', ko: '연결됨({fingerprint}).' },
+  'byok.settings.endpoint.status.checking': { en: 'Checking the server…', ko: '서버를 확인하는 중…' },
+  'byok.settings.endpoint.note': {
+    en: 'Use https unless the server is on your own network. Research is not offered: these models cannot search the web. For long posts, raise the server’s context length (Ollama: OLLAMA_CONTEXT_LENGTH).',
+    ko: '서버가 내 네트워크 안에 있지 않다면 https를 쓰세요. 이 모델은 웹을 검색할 수 없어 리서치는 제공하지 않아요. 긴 글은 서버의 컨텍스트 길이를 늘려 주세요(Ollama: OLLAMA_CONTEXT_LENGTH).',
+  },
+  'byok.settings.endpoint.modelDesc': {
+    en: 'Used for comments and chat. Pick a model your server has.',
+    ko: '코멘트와 채팅에 써요. 서버에 있는 모델을 고르세요.',
+  },
+  'byok.settings.endpoint.modelAuto': { en: 'Automatic ({model})', ko: '자동({model})' },
+  'byok.settings.endpoint.modelAutoBare': { en: 'Automatic', ko: '자동' },
+  'byok.endpointModal.title': { en: 'Your own AI server', ko: '내 AI 서버' },
+  'byok.endpointModal.desc': {
+    en: 'The server’s address and, if it asks for one, its API key. Both stay in Obsidian’s secret storage on this device and never reach Social Archiver.',
+    ko: '서버 주소와 (서버가 요구하면) API 키예요. 둘 다 이 기기의 Obsidian 비밀 저장소에만 보관되고 Social Archiver로 전송되지 않아요.',
+  },
+  'byok.endpointModal.address': { en: 'Address', ko: '주소' },
+  'byok.endpointModal.key': { en: 'API key (optional)', ko: 'API 키(선택)' },
+  'byok.endpointModal.invalid': {
+    en: 'Enter an address like http://192.168.1.10:11434.',
+    ko: 'http://192.168.1.10:11434 같은 주소를 입력하세요.',
+  },
   'byok.secretPicker.placeholder': {
     en: 'Choose a key saved in Obsidian…',
     ko: 'Obsidian에 저장된 키 선택…',
@@ -118,6 +162,11 @@ export const byokStrings = {
     ko: '키는 이 기기에만 있어요. Social Archiver는 키를 볼 수 없어요.',
   },
   'byok.consent.privacy': { en: '{provider} privacy policy', ko: '{provider} 개인정보 처리방침' },
+  'byok.consent.endpointTitle': { en: 'Use your AI server?', ko: '내 AI 서버를 사용할까요?' },
+  'byok.consent.endpointIntro': {
+    en: 'When you run AI on your server ({address}), Social Archiver sends the following straight from this device to it:',
+    ko: '내 서버({address})로 AI를 실행하면 Social Archiver가 다음 내용을 이 기기에서 서버로 바로 보내요.',
+  },
   'byok.consent.accept': { en: 'Allow', ko: '허용' },
   'byok.consent.cancel': { en: 'Cancel', ko: '취소' },
 
@@ -165,6 +214,10 @@ export const byokStrings = {
   'byok.error.networkKeyHint': {
     en: 'Could not reach {provider}. If you are online, the key may be invalid.',
     ko: '{provider}에 연결할 수 없어요. 인터넷이 연결되어 있다면 키가 잘못됐을 수 있어요.',
+  },
+  'byok.error.endpointNetwork': {
+    en: 'Could not reach your AI server. Check its address and that it is running and reachable from this device.',
+    ko: 'AI 서버에 연결할 수 없어요. 주소가 맞는지, 서버가 켜져 있고 이 기기에서 접속할 수 있는지 확인하세요.',
   },
   'byok.error.cancelled': { en: 'The {provider} request was cancelled.', ko: '{provider} 요청을 취소했어요.' },
   'byok.error.unknown': { en: '{provider} failed: {message}', ko: '{provider} 오류: {message}' },

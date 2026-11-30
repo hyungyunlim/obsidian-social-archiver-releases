@@ -50,7 +50,10 @@ export function isCommentTypeSupported(provider: AIBannerProvider | null, type: 
 /** English like the rest of the banner; BYOK is named by provider ("OpenAI (my key)"). */
 export function providerDisplayName(provider: AIBannerProvider): string {
   if (provider === 'apple') return 'Apple Intelligence';
-  if (isByokStoredProviderId(provider)) return `${BYOK_PROVIDERS[fromStoredProviderId(provider)].label} (my key)`;
+  if (isByokStoredProviderId(provider)) {
+    const { label, userEndpoint } = BYOK_PROVIDERS[fromStoredProviderId(provider)];
+    return `${label} (${userEndpoint ? 'my server' : 'my key'})`;
+  }
   return AI_CLI_INFO[provider].displayName;
 }
 

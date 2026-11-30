@@ -119,7 +119,7 @@ function openMobileAIMenu(renderer: PostCardRenderer, target: PostData): Menu {
 }
 
 const titles = (menu: Menu) => menu.items.map((item) => item.title);
-const readyByok = (providers: string[]) => ({ readyProviders: () => providers }) as unknown as ByokService;
+const readyByok = (providers: string[]) => ({ readyProviders: () => providers, researchProviders: () => providers }) as unknown as ByokService;
 
 describe('PostCardRenderer chat and research', () => {
   afterEach(() => {

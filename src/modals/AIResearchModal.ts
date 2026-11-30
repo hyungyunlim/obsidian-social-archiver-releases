@@ -41,7 +41,7 @@ export interface ResearchEngineOption {
 
 /** The user's own keys first, then installed CLIs (Quick only). */
 export function researchEngineOptions(byok: ByokService | null, clis: readonly AICli[]): ResearchEngineOption[] {
-  const own = (byok?.readyProviders() ?? []).map((provider): ResearchEngineOption => ({
+  const own = (byok?.researchProviders() ?? []).map((provider): ResearchEngineOption => ({
     id: toStoredProviderId(provider),
     label: byokEngineLabel(provider),
     deep: provider === 'openai' || provider === 'gemini' ? provider : null,
