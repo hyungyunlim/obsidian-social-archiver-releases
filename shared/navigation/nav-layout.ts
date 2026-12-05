@@ -24,6 +24,8 @@
 export const NAV_ITEM_KEYS = [
   'all',
   'inbox',
+  // Links saved with "Save link only", not archived yet (archive_source 'saved_link').
+  'pending',
   'shorts',
   'subscriptions',
   'archive',

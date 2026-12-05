@@ -1248,7 +1248,7 @@ export class AuthorDetailContainer {
     this.feedWrapper.empty();
 
     // Reset gallery renderer for full re-render
-    this.galleryRenderer = new GalleryViewRenderer(this.app, this.vault, this.archivePath);
+    this.galleryRenderer = new GalleryViewRenderer(this.app, this.vault);
 
     // Show loading indicator
     const loadingEl = this.feedWrapper.createDiv({
@@ -1258,17 +1258,8 @@ export class AuthorDetailContainer {
     loadingEl.createDiv({ cls: 'sa-media-gallery-loading-text', text: 'Loading media...' });
 
     try {
-      // Get TFile references from current filtered posts
-      const files = this.filteredPosts
-        .map((p) => (p.filePath ? this.vault.getAbstractFileByPath(p.filePath) : null))
-        .filter((f): f is TFile => f instanceof TFile);
-
-      // Extract media items (author detail doesn't need platform filter — already scoped to one author)
-      const mediaItems = await this.galleryRenderer.extractMediaItems(
-        undefined,
-        this.searchQuery,
-        files.length > 0 ? files : undefined
-      );
+      // Media of this author's filtered posts (no platform filter — already scoped to one author)
+      const mediaItems = this.galleryRenderer.extractMediaItems(this.filteredPosts, undefined, this.searchQuery);
 
       loadingEl.remove();
 

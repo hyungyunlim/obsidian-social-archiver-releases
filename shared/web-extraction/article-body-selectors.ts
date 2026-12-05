@@ -34,10 +34,10 @@
  *
  * Measured 2026-08-20, auto → selector, one live post per board: theqoo
  * 0 → 20 post images (was the 27-row board list), inven footer → the post,
- * bobaedream/dcinside/todayhumor/pann sitewide navigation → the post. clien
- * and ruliweb already extract correctly and are deliberately absent. fmkorea
- * was absent too until image-only posts (its usual 유머 format) turned out to
- * archive the 포텐 터짐 화제순 sidebar instead — the 08-20 check used a text post.
+ * bobaedream/dcinside/todayhumor/pann sitewide navigation → the post. clien,
+ * ruliweb and fmkorea were left out because that check used text posts; their
+ * image posts archived menus and sidebars until they were added (fmkorea
+ * 2026-11-20, the rest 2026-11-30). Measure a board with an image post.
  *
  * To add an outlet: open one of its articles, find the element wrapping only
  * the story text, and add `'<registrable host>': '<selector>'`.
@@ -133,6 +133,17 @@ const ARTICLE_BODY_SELECTORS: Record<string, string> = {
   'etoland.co.kr': '.view-content',
   'theqoo.net': 'article[itemprop="articleBody"]',
   'todayhumor.co.kr': '.viewContent',
+  // Image posts, measured 2026-11-30 (the 08-20 check used text posts and
+  // left these out): clien's 사진게시판 archived the site menu, ruliweb's
+  // best archived the board menu or only the title, instiz the fan-vote bar
+  // and a rail of other posts, mlbpark's bullpen the ad rail. Same markup on
+  // the mobile hosts.
+  'clien.net': '.post_article',
+  'ruliweb.com': '.view_content',
+  'instiz.net': '#memo_content_1',
+  'mlbpark.donga.com': '#contentDetail',
+  // Desktop, then the m. site (its page script text was archived as the post).
+  'ppomppu.co.kr': '.board-contents, #KH_Content',
 };
 
 /**
@@ -160,28 +171,35 @@ const ARTICLE_STRIP_SELECTORS: Record<string, string> = {
   'ohmynews.com': '.arc-bottom-wrap',
   // 시사IN nests its "함께 볼 기사" box mid-body.
   'sisain.co.kr': '#innerRelate',
+  // instiz ends the post with its heart-vote button; its count landed as "**2**".
+  'instiz.net': '.fan-option-button-group',
   'zdnet.co.kr': '.news_box',
 };
 
+/**
+ * The entry for `hostname` or any parent domain of it (`www.`, `m.`, `n.`).
+ * The longest key wins, so `mlbpark.donga.com` is not read as donga.com news.
+ */
+function selectorForHost(table: Record<string, string>, hostname: string): string | undefined {
+  const host = hostname.toLowerCase();
+  let best: string | undefined;
+  for (const site of Object.keys(table)) {
+    if ((host === site || host.endsWith(`.${site}`)) && site.length > (best?.length ?? 0)) best = site;
+  }
+  return best === undefined ? undefined : table[best];
+}
+
 /** Selector of in-body clutter to delete for `hostname`, or undefined. */
 export function articleStripSelectorForHost(hostname: string): string | undefined {
-  const host = hostname.toLowerCase();
-  for (const [site, selector] of Object.entries(ARTICLE_STRIP_SELECTORS)) {
-    if (host === site || host.endsWith(`.${site}`)) return selector;
-  }
-  return undefined;
+  return selectorForHost(ARTICLE_STRIP_SELECTORS, hostname);
 }
 
 /**
  * Selector to hand Defuddle as `contentSelector`, or undefined to let it
- * auto-detect. Matches the host and any subdomain of it (`www.`, `m.`, `n.`).
+ * auto-detect.
  */
 export function articleBodySelectorForHost(hostname: string): string | undefined {
-  const host = hostname.toLowerCase();
-  for (const [site, selector] of Object.entries(ARTICLE_BODY_SELECTORS)) {
-    if (host === site || host.endsWith(`.${site}`)) return selector;
-  }
-  return undefined;
+  return selectorForHost(ARTICLE_BODY_SELECTORS, hostname);
 }
 
 interface ClutterParent {
@@ -283,6 +301,9 @@ interface PrepElement {
   getAttribute?(name: string): string | null;
   removeAttribute?(name: string): void;
   contains?(node: unknown): boolean;
+  querySelectorAll?(selector: string): ArrayLike<PrepElement>;
+  childNodes?: ArrayLike<unknown>;
+  replaceWith?(...nodes: unknown[]): void;
 }
 
 interface PrepDocument {
@@ -302,7 +323,11 @@ interface PrepDocument {
  * down first leaves the retries nothing else to find.
  *
  * JSON-LD is carried over because it usually sits in `<body>`, and Defuddle
- * reads author/published/title out of it.
+ * reads author/published/title out of it — minus its body text: Defuddle
+ * swaps in schema.org `articleBody`/`text` whenever that has 1.5× the words
+ * of what it extracted, which every image post loses to. With the container
+ * pinned that text can only be worse; dcinside's 실시간 베스트 fills it with
+ * the gallery's description (2026-11-30).
  *
  * Measured no-op on the text-heavy hosts already in the table (donga, mk,
  * hani, yna extract byte-identical markup, author and published with and
@@ -317,7 +342,33 @@ export function narrowBodyToContent(document: PrepDocument, selector: string): v
   const schema = Array.from(document.querySelectorAll('script[type="application/ld+json"]')).filter(
     (node) => !content.contains?.(node)
   );
+  schema.forEach(dropSchemaBodyText);
   body.replaceChildren(...schema, content);
+}
+
+/** Delete every `articleBody`/`text` string in a JSON-LD block; unparseable blocks stay as they are. */
+function dropSchemaBodyText(node: PrepElement): void {
+  let data: unknown;
+  try {
+    data = JSON.parse(node.textContent ?? '');
+  } catch {
+    return;
+  }
+  let changed = false;
+  const visit = (value: unknown): void => {
+    if (!value || typeof value !== 'object') return;
+    if (Array.isArray(value)) return value.forEach(visit);
+    const record = value as Record<string, unknown>;
+    for (const key of ['articleBody', 'text']) {
+      if (typeof record[key] === 'string') {
+        delete record[key];
+        changed = true;
+      }
+    }
+    Object.values(record).forEach(visit);
+  };
+  visit(data);
+  if (changed) node.textContent = JSON.stringify(data);
 }
 
 /**
@@ -346,7 +397,9 @@ export function clearTitleAltsInPlace(document: PrepDocument): void {
   const title = document.querySelector('meta[property="og:title"]')?.getAttribute?.('content')?.trim();
   if (!title) return;
   for (const img of Array.from(document.querySelectorAll('img[alt]'))) {
-    if (img.getAttribute?.('alt')?.trim() === title) img.removeAttribute?.('alt');
+    const alt = img.getAttribute?.('alt')?.trim();
+    // instiz appends its site name: "<title> | 인스티즈" (2026-11-30).
+    if (alt === title || alt?.startsWith(`${title} |`)) img.removeAttribute?.('alt');
   }
 }
 
@@ -363,7 +416,26 @@ export function prepareArticleContainer(document: PrepDocument, hostname: string
   narrowBodyToContent(document, selector);
   stripArticleClutter(document, articleStripSelectorForHost(hostname));
   clearTitleAltsInPlace(document);
+  unwrapImageSpansInPlace(document, selector);
   return selector;
+}
+
+/**
+ * Defuddle replaces every `span` holding an image with that one image unless
+ * the span has a block child — a rule for single-image wrappers that deletes
+ * a body an editor wrapped in `<span style="font-size:…">`: instiz kept 1 of
+ * 2 images (2026-11-30), and text beside the image goes too. Unwrap the spans
+ * that hold more than a lone image; lone-image wrappers stay as Defuddle
+ * expects them.
+ */
+export function unwrapImageSpansInPlace(document: PrepDocument, selector: string): void {
+  const content = document.querySelector(selector);
+  for (const span of Array.from(content?.querySelectorAll?.('span') ?? [])) {
+    const images = span.querySelectorAll?.('img').length ?? 0;
+    if (images > 1 || (images === 1 && span.textContent?.trim())) {
+      span.replaceWith?.(...Array.from(span.childNodes ?? []));
+    }
+  }
 }
 
 /**

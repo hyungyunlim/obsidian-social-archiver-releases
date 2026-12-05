@@ -239,7 +239,8 @@ export class PostDataParser {
       if (this.app?.metadataCache) {
         const cache = this.app.metadataCache.getFileCache(file);
         if (cache?.frontmatter) {
-          frontmatter = cache.frontmatter as ExtendedFrontmatter;
+          // A copy: the stale-field merge below must not write into Obsidian's cache.
+          frontmatter = { ...cache.frontmatter } as ExtendedFrontmatter;
         }
       }
 
@@ -790,7 +791,9 @@ export class PostDataParser {
       };
 
       return postData;
-    } catch {
+    } catch (error) {
+      // Logged: a note that fails here silently drops out of every view (#59).
+      console.warn('[Social Archiver] Could not read post:', file.path, error);
       return null;
     }
   }

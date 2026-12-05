@@ -1,11 +1,17 @@
 import { type App, type Vault, TFile, setIcon, prepareSimpleSearch } from 'obsidian';
+import type { PostData } from '../../../types/post';
+import { maybeProxyCdnUrl } from '../../../utils/cdnProxy';
+import { decodePathFromMarkdownLink } from '../../../utils/url';
 
 /**
  * Media item data structure for gallery view
  */
 export interface MediaItemData {
   sourceFile: TFile;
+  /** Vault path, or the remote URL for media that was never saved locally. */
   mediaPath: string;
+  /** What an <img>/<video> loads. */
+  src: string;
   type: 'image' | 'video';
   author?: string;
   platform?: string;
@@ -28,182 +34,76 @@ export interface MediaItemData {
 export class GalleryViewRenderer {
   private app: App;
   private vault: Vault;
-  private archivePath: string;
 
-  constructor(app: App, vault: Vault, archivePath: string) {
+  constructor(app: App, vault: Vault) {
     this.app = app;
     this.vault = vault;
-    this.archivePath = archivePath;
   }
 
   /**
-   * Extract media items from all markdown files in archive path
+   * Media of the given posts, resolved the way post cards resolve them, so
+   * the gallery shows exactly what the timeline and mosaic show (#58: it
+   * used to re-read each note with its own regex, which missed wiki embeds,
+   * encoded paths, links the parser resolves by path suffix, and remote
+   * images). Includes quoted and referenced posts' media with their own
+   * author and platform.
    */
-  async extractMediaItems(
+  extractMediaItems(
+    posts: readonly PostData[],
     platformFilter?: Set<string>,
-    searchQuery?: string,
-    specificFiles?: TFile[]
-  ): Promise<MediaItemData[]> {
-    // Use specific files if provided, otherwise get all files from archive path
-    const files = specificFiles || this.vault.getMarkdownFiles()
-      .filter(file => file.path.startsWith(this.archivePath));
-
+    searchQuery?: string
+  ): MediaItemData[] {
     const mediaItems: MediaItemData[] = [];
-    const seenMedia = new Set<string>(); // Prevent duplicates
+    const seenMedia = new Set<string>();
 
-    for (const file of files) {
-      const content = await this.vault.read(file);
+    for (const post of posts) {
+      if (platformFilter && platformFilter.size > 0 && !platformFilter.has(post.platform)) continue;
+      const sourceFile = post.filePath ? this.vault.getAbstractFileByPath(post.filePath) : null;
+      if (!(sourceFile instanceof TFile)) continue;
 
-      // Extract frontmatter metadata
-      const frontmatterMatch = content.match(/^---\n([\s\S]*?)\n---/);
-      let author = '';
-      let platform = '';
+      const title = sourceFile.basename.replace(/^\d{4}-\d{2}-\d{2}\s*-\s*/, '');
+      const content = post.content?.text ?? '';
+      const owners = [post, post.quotedPost, ...(post.embeddedArchives ?? [])];
 
-      if (frontmatterMatch) {
-        const frontmatter = frontmatterMatch[1];
-        const authorMatch = frontmatter?.match(/author:\s*(.+)/);
-        const platformMatch = frontmatter?.match(/platform:\s*(.+)/);
-
-        if (authorMatch?.[1]) author = authorMatch[1].trim();
-        if (platformMatch?.[1]) platform = platformMatch[1].trim();
-      }
-
-      // Get title from filename (remove date prefix)
-      const title = file.basename.replace(/^\d{4}-\d{2}-\d{2}\s*-\s*/, '');
-
-      // Apply platform filter early if provided
-      if (platformFilter && platformFilter.size > 0 && !platformFilter.has(platform)) {
-        continue; // Skip files that don't match platform filter
-      }
-
-      // Helper function to extract platform and author from embedded archive metadata
-      const extractEmbeddedMetadata = (content: string, mediaPath: string): { platform: string; author?: string } => {
-        // Find the section containing this media
-        const sections = content.split(/---\n\n## Referenced Social Media Posts\n\n/);
-
-        for (let i = 1; i < sections.length; i++) {
-          const section = sections[i];
-          if (section?.includes(mediaPath)) {
-            let embeddedPlatform = platform;
-            let embeddedAuthor: string | undefined;
-
-            // Extract platform from "### Platform - Author" header
-            const platformMatch = section?.match(/^### ([A-Za-z]+)/m);
-            if (platformMatch?.[1]) {
-              embeddedPlatform = platformMatch[1].toLowerCase();
-            }
-
-            // Fallback: Extract from "**Platform:** Platform |" line
-            const platformLineMatch = section?.match(/\*\*Platform:\*\*\s+([A-Za-z]+)/);
-            if (platformLineMatch?.[1]) {
-              embeddedPlatform = platformLineMatch[1].toLowerCase();
-            }
-
-            // Extract author from "**Author:** [@username](url)" or plain text
-            const authorMatch = section?.match(/\*\*Author:\*\*\s+(?:\[([^\]]+)\]|([^\n|]+))/);
-            if (authorMatch) {
-              embeddedAuthor = (authorMatch[1] || authorMatch[2])?.trim();
-            }
-
-            return { platform: embeddedPlatform, author: embeddedAuthor };
-          }
-        }
-
-        return { platform, author: undefined }; // Fallback to frontmatter
-      };
-
-      // Extract images and videos: ![alt](path)
-      const imageRegex = /!\[.*?\]\((.*?)\)/g;
-      let match;
-      while ((match = imageRegex.exec(content)) !== null) {
-        const mediaPath = match[1];
-        if (mediaPath && !mediaPath.startsWith('http')) {
-          const linkedFile = this.app.metadataCache.getFirstLinkpathDest(mediaPath, file.path);
-          if (linkedFile && !seenMedia.has(linkedFile.path)) {
-            seenMedia.add(linkedFile.path);
-
-            // Check if it's a video by extension
-            const isVideo = /\.(mp4|mov|webm|avi)$/i.test(linkedFile.path);
-            const type = isVideo ? 'video' : 'image';
-
-            // Extract platform and author from embedded archive if available
-            const embeddedMetadata = extractEmbeddedMetadata(content, mediaPath);
-
-            mediaItems.push({
-              sourceFile: file,
-              mediaPath: linkedFile.path,
-              type,
-              author: embeddedMetadata.author || author, // Use embedded author if available
-              platform: embeddedMetadata.platform,
-              title,
-              content // Include content for search
-            });
-          }
-        }
-      }
-
-      // Extract videos: <video src="path">
-      const videoRegex = /<video[^>]+src=["']([^"']+)["']/g;
-      while ((match = videoRegex.exec(content)) !== null) {
-        const mediaPath = match[1];
-        if (mediaPath && !mediaPath.startsWith('http')) {
-          const linkedFile = this.app.metadataCache.getFirstLinkpathDest(mediaPath, file.path);
-          if (linkedFile && !seenMedia.has(linkedFile.path)) {
-            seenMedia.add(linkedFile.path);
-            const embeddedMetadata = extractEmbeddedMetadata(content, mediaPath);
-            mediaItems.push({
-              sourceFile: file,
-              mediaPath: linkedFile.path,
-              type: 'video',
-              author: embeddedMetadata.author || author, // Use embedded author if available
-              platform: embeddedMetadata.platform,
-              title,
-              content
-            });
-          }
-        }
-      }
-
-      // Extract wiki-link videos: ![[file.mp4]]
-      const wikiVideoRegex = /!\[\[([^\]]+\.(?:mp4|mov|webm|avi))\]\]/g;
-      while ((match = wikiVideoRegex.exec(content)) !== null) {
-        const mediaPath = match[1];
-        if (mediaPath) {
-          const linkedFile = this.app.metadataCache.getFirstLinkpathDest(mediaPath, file.path);
-          if (linkedFile && !seenMedia.has(linkedFile.path)) {
-            seenMedia.add(linkedFile.path);
-            const embeddedMetadata = extractEmbeddedMetadata(content, mediaPath);
-            mediaItems.push({
-              sourceFile: file,
-              mediaPath: linkedFile.path,
-              type: 'video',
-              author: embeddedMetadata.author || author, // Use embedded author if available
-              platform: embeddedMetadata.platform,
-              title,
-              content
-            });
-          }
+      for (const owner of owners) {
+        for (const media of owner?.media ?? []) {
+          if (media.type !== 'image' && media.type !== 'video') continue;
+          const resolved = this.resolveMedia(media.url, sourceFile.path);
+          if (!resolved || seenMedia.has(resolved.key)) continue;
+          seenMedia.add(resolved.key);
+          mediaItems.push({
+            sourceFile,
+            mediaPath: resolved.key,
+            src: resolved.src,
+            type: media.type,
+            author: owner?.author?.name || post.author?.name || '',
+            platform: owner?.platform || post.platform,
+            title,
+            content,
+          });
         }
       }
     }
 
-    // Apply search filter if provided
     if (searchQuery && searchQuery.trim().length > 0) {
       const preparedSearch = prepareSimpleSearch(searchQuery);
-      return mediaItems.filter(item => {
-        // Search in title, author, platform, and content
-        const searchableText = [
-          item.title || '',
-          item.author || '',
-          item.platform || '',
-          item.content || ''
-        ].join(' ').toLowerCase();
-
-        return preparedSearch(searchableText);
-      });
+      return mediaItems.filter(item => preparedSearch(
+        [item.title || '', item.author || '', item.platform || '', item.content || ''].join(' ').toLowerCase()
+      ));
     }
 
     return mediaItems;
+  }
+
+  /** A loadable source for a media reference: remote through the CDN proxy, local as a vault file. */
+  private resolveMedia(url: string | undefined, sourcePath: string): { key: string; src: string } | null {
+    if (!url) return null;
+    if (/^https?:\/\//i.test(url)) return { key: url, src: maybeProxyCdnUrl(url) };
+    const path = decodePathFromMarkdownLink(url).replace(/^\.\//, '');
+    const byPath = this.vault.getAbstractFileByPath(path);
+    const file = byPath instanceof TFile ? byPath : this.app.metadataCache.getFirstLinkpathDest(path, sourcePath);
+    if (!file) return null;
+    return { key: file.path, src: this.vault.getResourcePath(file) };
   }
 
   /**
@@ -584,15 +484,10 @@ export class GalleryViewRenderer {
     // Media container
     const mediaContainer = cardEl.createDiv('sa-media-container sa-relative sa-w-full sa-overflow-hidden sa-bg-secondary');
 
-    // Get media file
-    const mediaFile = this.app.vault.getAbstractFileByPath(item.mediaPath);
-
-    if (item.type === 'image' && mediaFile) {
+    if (item.type === 'image') {
       this.renderImage(mediaContainer, item, allMediaItems);
-    } else if (item.type === 'video' && mediaFile) {
-      this.renderVideo(mediaContainer, item, allMediaItems);
     } else {
-      this.renderMediaNotFound(mediaContainer);
+      this.renderVideo(mediaContainer, item, allMediaItems);
     }
 
     // Platform badge (hover only)
@@ -615,7 +510,7 @@ export class GalleryViewRenderer {
   private renderImage(container: HTMLElement, item: MediaItemData, allMediaItems: MediaItemData[]): void {
     const imgEl = container.createEl('img', {
       attr: {
-        'data-src': this.app.vault.adapter.getResourcePath(item.mediaPath), // Lazy load
+        'data-src': item.src, // Lazy load
         alt: item.title || 'Media'
       }
     });
@@ -672,7 +567,7 @@ export class GalleryViewRenderer {
 
     const videoEl = container.createEl('video', {
       attr: {
-        'data-src': this.app.vault.adapter.getResourcePath(item.mediaPath), // Lazy load
+        'data-src': item.src, // Lazy load
         loop: 'true',
         playsinline: 'true',
         preload: 'metadata' // Load metadata and first frame (fast thumbnail)
@@ -793,10 +688,7 @@ export class GalleryViewRenderer {
 
       content.empty();
 
-      const mediaFile = this.app.vault.getAbstractFileByPath(item.mediaPath);
-      if (!mediaFile) return;
-
-      const mediaSrc = this.app.vault.adapter.getResourcePath(item.mediaPath);
+      const mediaSrc = item.src;
 
       if (item.type === 'image') {
         const img = content.createEl('img', { cls: 'sa-object-contain gvr-lightbox-media' });

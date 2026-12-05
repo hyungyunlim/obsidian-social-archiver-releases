@@ -26,6 +26,14 @@ export interface ReleaseNote {
  * Minor patches (e.g., 2.3.1, 2.3.2) without entries are silently skipped.
  */
 export const RELEASE_NOTES: Record<string, ReleaseNote> = {
+  '4.12.4': {
+    title: 'The media gallery shows what your posts show',
+    date: '2026-12-05',
+    notes: `## Fixes
+
+- **The media gallery shows the media of every post in the timeline.** It read notes its own way and could miss media the post cards showed: images embedded as \`![[…]]\`, images whose link is found only by file name, and images that were never saved to the vault. It now shows exactly the media of the posts the timeline lists, on author pages too, and images that only exist online load the way they do on the post cards.
+- **A note Social Archiver can't read is now logged** in the developer console instead of dropping out of every view without a trace, so a problem like an empty Bases Media Gallery can be tracked down.`,
+  },
   '4.12.3': {
     title: 'Use your own AI server',
     date: '2026-11-30',

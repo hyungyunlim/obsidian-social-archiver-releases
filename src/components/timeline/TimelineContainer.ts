@@ -8985,34 +8985,23 @@ export class TimelineContainer {
 
     try {
       // Create GalleryViewRenderer for all gallery logic
-      this.galleryRenderer = new GalleryViewRenderer(this.app, this.vault, this.archivePath);
+      this.galleryRenderer = new GalleryViewRenderer(this.app, this.vault);
 
       // Get current search query from filter state
       const currentFilter = this.filterSortManager.getFilterState();
 
-      // Get filtered post files (from already filtered posts)
-      const filteredFiles = this.filteredPosts
-        ?.map(post => {
-          if (post.filePath) {
-            const file = this.vault.getAbstractFileByPath(post.filePath);
-            return file instanceof TFile ? file : null;
-          }
-          return null;
-        })
-        .filter((file): file is TFile => file !== null) || [];
-
       // An empty result means "nothing matched", but this fallback reads it as
-      // "no filter" and shows the whole vault. Every other filter has always
+      // "no filter" and shows every loaded post. Every other filter has always
       // relied on that, so Shopping opts in rather than changing it wholesale:
       // toggling Shopping with no products has to yield an empty gallery, not
       // every photo in the vault.
-      const scopeToFilteredFiles = filteredFiles.length > 0 || currentFilter.productsOnly || currentFilter.myPostsOnly;
+      const scopeToFilteredPosts = this.filteredPosts.length > 0 || currentFilter.productsOnly || currentFilter.myPostsOnly;
 
-      // Extract media items with platform and search filters applied
-      const mediaItems = await this.galleryRenderer.extractMediaItems(
+      // Media from the same parsed posts the timeline and mosaic render.
+      const mediaItems = this.galleryRenderer.extractMediaItems(
+        scopeToFilteredPosts ? this.filteredPosts : this.posts,
         currentFilter.platforms.size > 0 ? currentFilter.platforms : undefined,
-        currentFilter.searchQuery,
-        scopeToFilteredFiles ? filteredFiles : undefined
+        currentFilter.searchQuery
       );
 
       loadingEl.remove();

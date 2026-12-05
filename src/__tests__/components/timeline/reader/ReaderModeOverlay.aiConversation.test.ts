@@ -116,10 +116,13 @@ async function flush(): Promise<void> {
   for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
+const readyByok = (providers: string[]) => ({ readyProviders: () => providers, researchProviders: () => providers }) as unknown as ByokService;
+
 /** An OpenAI key that answers every question with `answer`. */
 function answeringByok(answer = 'It schedules containers.'): ByokService {
   return {
     readyProviders: () => ['openai'],
+    researchProviders: () => ['openai'],
     run: vi.fn(async (input: { run: (client: ByokClient, model: string) => Promise<unknown> }) => {
       const client = {
         generate: async () => ({ text: answer, model: 'gpt-6-luna', usage: {}, citations: [], finishReason: 'stop' }),
@@ -148,7 +151,7 @@ describe('Reader mode chat and research', () => {
   });
 
   it('puts chat and research first in the AI menu', () => {
-    setByokService({ readyProviders: () => ['gemini'] } as unknown as ByokService);
+    setByokService(readyByok(['gemini']));
     const { internals, post } = makeOverlay();
     Menu.last = null;
     internals.openAIActionMenu(post, document.createElement('button'));
@@ -156,7 +159,7 @@ describe('Reader mode chat and research', () => {
   });
 
   it('docks the chat beside the article instead of a modal, and saves to the note', async () => {
-    setByokService({ readyProviders: () => ['openai'] } as unknown as ByokService);
+    setByokService(readyByok(['openai']));
     const open = vi.spyOn(AIChatModal.prototype, 'open').mockImplementation(() => undefined);
     const { internals, post, onUIModify } = makeOverlay();
     const container = openReader(internals);
@@ -180,7 +183,7 @@ describe('Reader mode chat and research', () => {
   });
 
   it('keeps typing in the chat away from reader shortcuts; Esc closes only the chat', async () => {
-    setByokService({ readyProviders: () => ['openai'] } as unknown as ByokService);
+    setByokService(readyByok(['openai']));
     const { overlay, internals, post } = makeOverlay();
     const container = openReader(internals);
     chooseChat(internals, post);
@@ -254,7 +257,7 @@ describe('Reader mode chat and research', () => {
   });
 
   it('offers the AIs it can ask on "@" in the note, and asks the ones a save newly mentions', async () => {
-    setByokService({ readyProviders: () => ['openai'] } as unknown as ByokService);
+    setByokService(readyByok(['openai']));
     const { internals, post, plugin } = makeOverlay();
     const askNoteMentions = vi.fn(async () => undefined);
     plugin.noteMentionAsker = { askNoteMentions } as unknown as NonNullable<SocialArchiverPlugin['noteMentionAsker']>;

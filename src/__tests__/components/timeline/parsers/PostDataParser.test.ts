@@ -225,3 +225,40 @@ describe('PostDataParser composed posts (prd-plugin-my-posts §6, C6)', () => {
     expect(post?.content.text).toBe('Body text');
   });
 });
+
+describe('PostDataParser leaves the metadata cache alone (#59)', () => {
+  function setup(markdown: string, cache: unknown) {
+    const file = new (TFile as unknown as new (path: string) => TFile)('Social Archives/Instagram/fern.md');
+    file.stat = { ctime: 0, mtime: 0, size: 0 } as TFile['stat'];
+    const vault = { cachedRead: async () => markdown, read: async () => markdown, getFiles: () => [] } as unknown as Vault;
+    const app = {
+      vault,
+      metadataCache: { getFileCache: () => cache, getFirstLinkpathDest: () => null },
+    } as unknown as App;
+    return { parser: new PostDataParser(vault, app), file };
+  }
+
+  it('merges stale fields into a copy, not into the cached frontmatter', async () => {
+    const markdown = '---\nplatform: instagram\nauthor: Plant\ndownloadedUrls:\n  - https://a.example/1.jpg\n---\n\nFern\n';
+    const cached = Object.freeze({ platform: 'instagram', author: 'Plant' });
+    const { parser, file } = setup(markdown, { frontmatter: cached });
+
+    const post = await parser.parseFile(file);
+
+    expect(post?.platform).toBe('instagram');
+    expect(cached).toEqual({ platform: 'instagram', author: 'Plant' });
+  });
+
+  it('logs a note it cannot read instead of dropping it silently', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { parser, file } = setup('---\nplatform: instagram\n---\n', {
+      get frontmatter(): never {
+        throw new Error('boom');
+      },
+    });
+
+    expect(await parser.parseFile(file)).toBeNull();
+    expect(warn).toHaveBeenCalledWith('[Social Archiver] Could not read post:', file.path, expect.any(Error));
+    warn.mockRestore();
+  });
+});
