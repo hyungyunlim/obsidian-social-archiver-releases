@@ -1371,4 +1371,30 @@ describe('SubscriptionSyncService', () => {
       service.stopRecoveryPolling();
     });
   });
+
+  describe('createProfileNote', () => {
+    const message = {
+      platform: 'instagram',
+      handle: 'natgeo',
+      profileUrl: 'https://www.instagram.com/natgeo/',
+      authorKey: 'instagram:url:https://instagram.com/natgeo',
+      metadata: { displayName: 'National Geographic' },
+    };
+
+    it('hands the ws:profile_metadata event to the profile note writer, overwriting as before', async () => {
+      const write = vi.fn().mockResolvedValue(new TFile('Social Archives/Profiles/Profile - @natgeo.md'));
+      const service = new SubscriptionSyncService(makeDeps({ profileNoteWriter: { write } }));
+
+      await service.createProfileNote(message);
+
+      expect(write).toHaveBeenCalledWith(message, { overwrite: true });
+    });
+
+    it('lets a writer error reach the event bridge, which logs it', async () => {
+      const write = vi.fn().mockRejectedValue(new Error('disk full'));
+      const service = new SubscriptionSyncService(makeDeps({ profileNoteWriter: { write } }));
+
+      await expect(service.createProfileNote(message)).rejects.toThrow('disk full');
+    });
+  });
 });

@@ -26,6 +26,18 @@ export interface ReleaseNote {
  * Minor patches (e.g., 2.3.1, 2.3.2) without entries are silently skipped.
  */
 export const RELEASE_NOTES: Record<string, ReleaseNote> = {
+  '4.13.0': {
+    title: 'A profile note for every profile you save',
+    date: '2026-12-07',
+    notes: `## New
+
+- **Profiles you save get a profile note.** Save a profile in the mobile app, the desktop app or the browser extension, and the plugin writes \`Profiles/Profile - @handle.md\` in your vault right away, or at the next sync when Obsidian was closed at the time. Notes you have edited are never rewritten, and a profile note you delete or move is not written again.
+- **Same handle, two platforms.** When another platform's profile already uses the name, the new note is \`Profile - @handle (Platform).md\` instead of replacing it.
+- **Linked to the author note.** With author notes and author note links turned on, each profile note links to its author note.
+
+> [!NOTE]
+> Saving a profile arrives with desktop 0.12.0, browser extension 1.13.0 and the next mobile update. Instagram profiles carry the name and photo; their bio and follower counts aren't available for now.`,
+  },
   '4.12.4': {
     title: 'The media gallery shows what your posts show',
     date: '2026-12-05',

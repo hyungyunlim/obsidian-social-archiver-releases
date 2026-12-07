@@ -18,6 +18,10 @@
  *                     (V1-like: code, pk, media_type, user, caption, counts,
  *                     image_versions2, video_versions, every carousel_media item)
  *   - age-restricted  same route, if_not_gated_logged_out null + gating_ruling
+ *   - login-only      same route, xig_polaris_media itself null (probed
+ *                     2026-12-07: Instagram shows logged-out viewers "This
+ *                     content isn't available"; the OG tags still carry the
+ *                     caption, so the post is live)
  *   - private account route polaris.privatePostPage
  *   - not found       route polaris.httpErrorPage
  *   - bot-flagged     EITHER the post route with no data block, OR the very same
@@ -33,7 +37,7 @@
 export type PostPageRead =
 	| { outcome: 'ok'; media: Record<string, unknown> }
 	| { outcome: 'private' | 'gated' }
-	| { outcome: 'error_page' | 'unreadable' };
+	| { outcome: 'error_page' | 'withheld' | 'unreadable' };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -42,19 +46,24 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 /**
  * The page's `xig_polaris_media` object, from whichever JSON data block holds
  * it. The block sits several `__bbox` levels deep under keys that move between
- * builds, so look for the key instead of walking a path.
+ * builds, so look for the key instead of walking a path. `null` when a data
+ * block carries the key as null (the post is withheld from logged-out
+ * viewers), `undefined` when no data block has it at all.
  */
-function findPolarisMedia(html: string): Record<string, unknown> | null {
+function findPolarisMedia(html: string): Record<string, unknown> | null | undefined {
 	const needle = '"xig_polaris_media"';
+	const hit: { node?: Record<string, unknown>; withheld?: boolean } = {};
 	let at = html.indexOf(needle);
 	while (at !== -1) {
 		const open = html.lastIndexOf('<script', at);
 		const end = html.indexOf('</script>', at);
-		if (open === -1 || end === -1) return null;
-		const hit: { node?: Record<string, unknown> } = {};
+		if (open === -1 || end === -1) break;
 		try {
 			JSON.parse(html.slice(html.indexOf('>', open) + 1, end), (key, value: unknown) => {
-				if (key === 'xig_polaris_media' && isRecord(value)) hit.node = value;
+				if (key === 'xig_polaris_media') {
+					if (isRecord(value)) hit.node = value;
+					else if (value === null) hit.withheld = true;
+				}
 				return value;
 			});
 		} catch {
@@ -63,17 +72,19 @@ function findPolarisMedia(html: string): Record<string, unknown> | null {
 		if (hit.node) return hit.node;
 		at = html.indexOf(needle, end);
 	}
-	return null;
+	return hit.withheld ? null : undefined;
 }
 
 /**
- * Classify one post page. `error_page` is not yet "not found": Instagram sends
- * that page to requests it distrusts too. Whoever fetched the page has to
- * confirm it (the proxy reads a canary post on the same egress); a caller that
- * cannot must treat it as unreadable.
+ * Classify one post page. `error_page` is not yet "not found", nor `withheld`
+ * "login only": Instagram sends the error page to requests it distrusts too,
+ * and may do the same with a withheld node. Whoever fetched the page has to
+ * confirm either (the proxy reads a canary post on the same egress); a caller
+ * that cannot must treat it as unreadable.
  */
 export function readPostPage(html: string, shortcode: string): PostPageRead {
 	const polaris = findPolarisMedia(html);
+	if (polaris === null) return { outcome: 'withheld' };
 	if (polaris) {
 		const media = polaris.if_not_gated_logged_out;
 		// A node for another post would archive the wrong thing; treat as unreadable.

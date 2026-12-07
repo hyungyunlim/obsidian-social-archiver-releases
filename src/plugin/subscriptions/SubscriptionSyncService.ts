@@ -4,13 +4,13 @@
  * Responsibilities:
  * - Pulling pending subscription posts via SubscriptionManager
  * - Saving each post to vault (media download, markdown conversion, file creation)
- * - Creating profile-only notes when posts fail to load
+ * - Handing profile-metadata events to ProfileNoteWriter
  * - Debouncing concurrent sync attempts
  *
  * Extracted from main.ts to follow SRP.
  */
 
-import { Notice, TFile, normalizePath, stringifyYaml } from 'obsidian';
+import { Notice, TFile, normalizePath } from 'obsidian';
 import type { App } from 'obsidian';
 import { VaultManager } from '../../services/VaultManager';
 import type { SubscriptionManager, PendingPost } from '../../services/SubscriptionManager';
@@ -26,6 +26,7 @@ import { getPlatformName } from '../../shared/platforms';
 import { isHlsVideoUrl } from '../../utils/substack';
 import { TimelineView, VIEW_TYPE_TIMELINE } from '../../views/TimelineView';
 import type { WsProfileMetadataMessage } from '../realtime/RealtimeEventBridge';
+import type { ProfileNoteWriter } from '../profiles/ProfileNoteWriter';
 import { isWebLanePlatform } from '@/shared/platforms';
 import { isBookmarkStubNote, isBookmarkStubPostId } from '@/utils/bookmarkStub';
 
@@ -99,6 +100,8 @@ export interface SubscriptionSyncServiceDeps {
    * Same gating contract as the clip-batch import path.
    */
   waitForVaultIndexReady?: () => Promise<void>;
+  /** Writes `type: profile` notes (shared with SavedProfileNoteCatchUp). */
+  profileNoteWriter: Pick<ProfileNoteWriter, 'write'>;
 }
 
 // ============================================================================
@@ -1087,66 +1090,12 @@ export class SubscriptionSyncService {
   }
 
   /**
-   * Create a profile-only note when posts fail to load.
-   * Saves author profile metadata (avatar, bio, followers) as a standalone note.
+   * Write the profile note for a `ws:profile_metadata` event (an X crawl with
+   * no posts, or a profile save). Replaces an existing note, as released
+   * plugins do; ProfileNoteWriter picks the path.
    */
   async createProfileNote(message: WsProfileMetadataMessage): Promise<void> {
-    const { metadata, handle, platform, profileUrl } = message;
-
-    let localAvatarPath: string | null = null;
-    const authorAvatarService = this.deps.authorAvatarService();
-    if (this.settings.downloadAuthorAvatars && authorAvatarService && metadata.avatarUrl) {
-      try {
-        localAvatarPath = await authorAvatarService.downloadAndSaveAvatar(
-          metadata.avatarUrl,
-          platform as Platform,
-          handle,
-          this.settings.overwriteAuthorAvatar
-        );
-      } catch {
-        // Continue without avatar
-      }
-    }
-
-    const now = new Date();
-    const displayName = metadata.displayName || handle;
-
-    const frontmatterObj: Record<string, unknown> = {
-      type: 'profile',
-      platform,
-      handle,
-      displayName,
-      profileUrl,
-      crawledAt: now.toISOString(),
-      tags: [`social/${platform}`, 'profile'],
-    };
-    if (metadata.bio) frontmatterObj.bio = metadata.bio.replace(/\n/g, ' ');
-    if (metadata.followers !== undefined) frontmatterObj.followers = metadata.followers;
-    if (metadata.following !== undefined) frontmatterObj.following = metadata.following;
-    if (metadata.postsCount !== undefined) frontmatterObj.postsCount = metadata.postsCount;
-    if (metadata.verified !== undefined) frontmatterObj.verified = metadata.verified;
-    if (metadata.location) frontmatterObj.location = metadata.location;
-    if (localAvatarPath) frontmatterObj.avatar = localAvatarPath;
-    if (metadata.avatarUrl) frontmatterObj.avatarUrl = metadata.avatarUrl;
-
-    const content = `---\n${stringifyYaml(frontmatterObj)}---\n\n[Open Profile](${profileUrl})\n`;
-
-    const archivePath = this.settings.archivePath || 'Social Archives';
-    const fileName = `Profile - @${handle}.md`;
-    const filePath = `${archivePath}/Profiles/${fileName}`;
-
-    const folderPath = `${archivePath}/Profiles`;
-    if (!this.app.vault.getAbstractFileByPath(folderPath)) {
-      await this.app.vault.createFolder(folderPath);
-    }
-
-    const existingFile = this.app.vault.getAbstractFileByPath(filePath);
-    if (existingFile && existingFile instanceof TFile) {
-      await this.app.vault.process(existingFile, () => content);
-    } else {
-      await this.app.vault.create(filePath, content);
-    }
-
-    new Notice(`\uD83D\uDCCB Profile @${handle} saved to ${filePath}`, 5000);
+    const file = await this.deps.profileNoteWriter.write(message, { overwrite: true });
+    if (file) new Notice(`\uD83D\uDCCB Profile @${message.handle} saved to ${file.path}`, 5000);
   }
 }

@@ -119,6 +119,8 @@ export interface WsProfileMetadataMessage {
   handle: string;
   platform: string;
   profileUrl: string;
+  /** The account's server key; sent with profile saves (S2), absent on X crawl events. */
+  authorKey?: string;
 }
 
 /** Shape of the ws:archive_added WebSocket event payload. */

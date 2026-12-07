@@ -669,6 +669,7 @@ export interface SocialArchiverSettings {
   collectionPropertyMirror: boolean;
   pendingTagDeleteIds?: string[]; // Tag ids deleted locally but not yet confirmed deleted on the server (retried before each definition pull)
   pendingArchiveTagSyncs?: Record<string, string[]>; // archiveId → archiveTags the server last confirmed, for a local edit whose push failed (replayed before the startup tag backfill)
+  savedProfileNotes?: Record<string, string>; // authorKey → savedAt whose profile note the saved-profile catch-up already wrote or found; it never writes that one again (deleted/moved notes stay gone)
 
   // Sharing Settings
   shareMode: ShareMode; // 'full' or 'preview' mode for shared posts

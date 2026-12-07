@@ -17,8 +17,26 @@ export interface UserAuthorProfile {
   avatarPreservationStatus?: string | null;
   /** Same non-null value on N profiles = same cross-platform creator. */
   creatorGroupId?: string | null;
+  starredAt?: string | null;
+  /** Set only when the user saved this account ("Save profile"). Null = not saved. */
+  savedAt?: string | null;
+  /** Newest snapshot. `savedAt && !profileSnapshot` = the snapshot could not be taken. */
+  profileSnapshot?: AuthorProfileSnapshot | null;
   aliases: string[];
   updatedAt: string;
+}
+
+/** What a saved profile looked like (server `profile_snapshot_json`). Null = the source does not give it. */
+export interface AuthorProfileSnapshot {
+  displayName: string | null;
+  bio: string | null;
+  avatarUrl: string | null;
+  avatarR2Key: string | null;
+  followers: number | null;
+  following: number | null;
+  postsCount: number | null;
+  verified: boolean | null;
+  capturedAt: string;
 }
 
 export interface AuthorProfileUpsertInput {

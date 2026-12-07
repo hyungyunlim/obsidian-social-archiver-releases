@@ -128,6 +128,8 @@ import { AnnotationOutboundService } from './plugin/sync/AnnotationOutboundServi
 import { ArchiveTagOutboundService } from './plugin/sync/ArchiveTagOutboundService';
 import { AuthorProfileOutboundService } from './plugin/sync/AuthorProfileOutboundService';
 import { AuthorProfileSyncService } from './plugin/sync/AuthorProfileSyncService';
+import { ProfileNoteWriter } from './plugin/profiles/ProfileNoteWriter';
+import { SavedProfileNoteCatchUp } from './plugin/profiles/SavedProfileNoteCatchUp';
 import { ArchiveStateSyncService } from './plugin/sync/ArchiveStateSyncService';
 import { LocationFrontmatterSyncService } from './plugin/sync/LocationFrontmatterSyncService';
 import { ProductFrontmatterSyncService } from './plugin/sync/ProductFrontmatterSyncService';
@@ -2476,10 +2478,22 @@ export default class SocialArchiverPlugin extends Plugin {
         isEnabled: () => this.settings.enableAuthorNotes,
       });
 
+      // Profile notes: the ws:profile_metadata event and the saved-profile catch-up share one writer.
+      const profileNoteWriter = new ProfileNoteWriter({
+        app: this.app,
+        settings: () => this.settings,
+        authorAvatarService: () => this.authorAvatarService,
+        findAuthorNote: (authorKey) => this.authorNoteService?.findNoteByKey(authorKey) ?? null,
+      });
+
       this.authorProfileSyncService = new AuthorProfileSyncService(
         this.apiClient,
         this.authorNoteService,
         (authorKey: string) => this.authorProfileOutboundService?.addSuppression(authorKey),
+        new SavedProfileNoteCatchUp(profileNoteWriter, {
+          load: () => this.settings.savedProfileNotes,
+          save: (savedProfileNotes) => this.saveSettingsPartial({ savedProfileNotes }, { reinitialize: false, notify: false }),
+        }),
       );
       this.authorProfileOutboundService?.stop();
       this.authorProfileOutboundService = new AuthorProfileOutboundService(
@@ -2655,6 +2669,7 @@ export default class SocialArchiverPlugin extends Plugin {
             fn,
           ),
         waitForVaultIndexReady: () => this.waitForMetadataCacheResolved(),
+        profileNoteWriter,
       });
 
       // Create BatchGoogleMapsArchiver
