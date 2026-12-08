@@ -282,6 +282,82 @@ describe('LocalArchiveImportService', () => {
     expect(fm[IMPORT_MODE_FRONTMATTER_KEY]).toBe(IMPORT_MODE_IMPORTED);
   });
 
+  it('uploads only the files a duplicate still waits for, finishing an interrupted import (releases#43)', async () => {
+    const photo = 'attachments/social-archives/x/p1/photo.jpg';
+    const clip = 'attachments/social-archives/x/p1/clip.mp4';
+    const gone = 'attachments/social-archives/x/p1/gone.jpg';
+    const postDataByPath = new Map<string, PostData | null>([
+      [
+        'Social Archives/X/p1.md',
+        makePostData('p1', {
+          media: [
+            { type: 'image', url: photo },
+            { type: 'video', url: clip },
+            { type: 'image', url: gone },
+          ],
+        }),
+      ],
+    ]);
+    const { service, api } = makeService({
+      postDataByPath,
+      mediaFiles: [{ path: photo }, { path: clip }],
+    });
+    api.createArchivesFromImportBatch.mockImplementation(
+      async (args: BatchArgs): Promise<BatchResult> => ({
+        accepted: args.items.length,
+        created: [],
+        // The first run uploaded the photo, then stopped.
+        skippedDuplicates: args.items.map((item) => ({
+          postId: item.clientPostData.id,
+          archiveId: 'existing-p1',
+          pendingMedia: ['02-clip.mp4'],
+        })),
+        failed: [],
+      }),
+    );
+
+    const result = await service.run([makeNote('Social Archives/X/p1.md')]);
+
+    expect(api.uploadArchiveMedia).toHaveBeenCalledTimes(1);
+    const upload = api.uploadArchiveMedia.mock.calls[0]![0];
+    expect(upload.archiveId).toBe('existing-p1');
+    expect(upload.files.map((f) => f.filename)).toEqual(['02-clip.mp4']);
+    expect(result).toMatchObject({ imported: 0, duplicates: 1, partialMedia: 0 });
+  });
+
+  it('counts a resumed duplicate as partial when a file it waits for is not in the vault', async () => {
+    const photo = 'attachments/social-archives/x/p1/photo.jpg';
+    const postDataByPath = new Map<string, PostData | null>([
+      [
+        'Social Archives/X/p1.md',
+        makePostData('p1', {
+          media: [
+            { type: 'image', url: photo },
+            { type: 'image', url: 'attachments/social-archives/x/p1/gone.jpg' },
+          ],
+        }),
+      ],
+    ]);
+    const { service, api } = makeService({ postDataByPath, mediaFiles: [{ path: photo }] });
+    api.createArchivesFromImportBatch.mockImplementation(
+      async (args: BatchArgs): Promise<BatchResult> => ({
+        accepted: args.items.length,
+        created: [],
+        skippedDuplicates: args.items.map((item) => ({
+          postId: item.clientPostData.id,
+          archiveId: 'existing-p1',
+          pendingMedia: ['02-gone.jpg'],
+        })),
+        failed: [],
+      }),
+    );
+
+    const result = await service.run([makeNote('Social Archives/X/p1.md')]);
+
+    expect(api.uploadArchiveMedia).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ duplicates: 1, partialMedia: 1 });
+  });
+
   it('stops submitting after PAYWALL_REQUIRED and reports stopReason quota', async () => {
     // 101 notes → two batches of 100 + 1. The first batch creates 10 items
     // and rejects the rest for quota; the second batch must never be sent.

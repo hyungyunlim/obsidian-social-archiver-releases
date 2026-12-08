@@ -159,7 +159,7 @@ class ImportAPIClientAdapter implements ImportAPIClient {
   async createArchivesFromImportBatch(args: CreateArchiveBatchArgs): Promise<{
     accepted: number;
     created: Array<{ postId: string; archiveId: string }>;
-    skippedDuplicates: Array<{ postId: string; archiveId: string }>;
+    skippedDuplicates: Array<{ postId: string; archiveId: string; pendingMedia?: string[] }>;
     failed: Array<{ postId: string; code: string; message: string }>;
   }> {
     return this.postJson(

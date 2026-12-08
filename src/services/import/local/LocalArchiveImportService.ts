@@ -21,7 +21,8 @@
  *     finalize what succeeded, `stopReason: 'quota'`.
  *   - batch/session error after one retry → `stopReason: 'error'`.
  * Remaining notes stay `'local-only'`; a re-run is idempotent (the items
- * endpoint resolves them as duplicates and the backfill completes then).
+ * endpoint resolves them as duplicates, names any files the archive still
+ * waits for, and the upload + backfill complete then).
  */
 
 import type { App, TFile } from 'obsidian';
@@ -290,9 +291,7 @@ export class LocalArchiveImportService {
       }
 
       const createdByPostId = new Map(response.created.map((e) => [e.postId, e.archiveId]));
-      const skippedByPostId = new Map(
-        response.skippedDuplicates.map((e) => [e.postId, e.archiveId]),
-      );
+      const skippedByPostId = new Map(response.skippedDuplicates.map((e) => [e.postId, e]));
       const failedByPostId = new Map(response.failed.map((e) => [e.postId, e]));
       let quotaHit = false;
 
@@ -314,11 +313,22 @@ export class LocalArchiveImportService {
           continue;
         }
 
-        const duplicateArchiveId = skippedByPostId.get(item.postId);
-        if (duplicateArchiveId) {
-          // Already on the server (clipped on another device, S7) — backfill
-          // only, no quota consumed.
-          await this.backfillFrontmatter(item.file, duplicateArchiveId);
+        const duplicate = skippedByPostId.get(item.postId);
+        if (duplicate) {
+          // Already on the server (clipped on another device, S7, or created by
+          // an earlier run that stopped mid-upload) — no quota consumed. Upload
+          // the files the server still waits for, so a re-run finishes that
+          // same archive instead of leaving its media missing (releases#43).
+          if (duplicate.pendingMedia && duplicate.pendingMedia.length > 0) {
+            onProgress?.({ phase: 'uploading-media', processed, total });
+            const pending = new Set(duplicate.pendingMedia);
+            const notInVault = duplicate.pendingMedia.filter(
+              (name) => !item.uploadFiles.some((upload) => upload.filename === name),
+            ).length;
+            const uploadFailures = await this.uploadItemMedia(duplicate.archiveId, item, pending);
+            if (uploadFailures + notInVault > 0) partialMedia += 1;
+          }
+          await this.backfillFrontmatter(item.file, duplicate.archiveId);
           duplicates += 1;
           continue;
         }
@@ -558,10 +568,18 @@ export class LocalArchiveImportService {
   /**
    * Upload one item's vault media in chunks of ≤ 20 files / ≤ 100 MiB per
    * request. Returns the failed-file count; upload failures degrade the item
-   * to partial media, they never fail it (S6.4).
+   * to partial media, they never fail it (S6.4). `only` limits the upload to
+   * those sentinel filenames (resuming an archive an earlier run created).
    */
-  private async uploadItemMedia(archiveId: string, item: PreparedNote): Promise<number> {
-    if (item.uploadFiles.length === 0) return 0;
+  private async uploadItemMedia(
+    archiveId: string,
+    item: PreparedNote,
+    only?: ReadonlySet<string>,
+  ): Promise<number> {
+    const uploadFiles = only
+      ? item.uploadFiles.filter((upload) => only.has(upload.filename))
+      : item.uploadFiles;
+    if (uploadFiles.length === 0) return 0;
 
     let failedCount = 0;
     let batch: Array<{
@@ -589,7 +607,7 @@ export class LocalArchiveImportService {
       batchBytes = 0;
     };
 
-    for (const upload of item.uploadFiles) {
+    for (const upload of uploadFiles) {
       let data: ArrayBuffer;
       try {
         data = await this.deps.app.vault.readBinary(upload.file);

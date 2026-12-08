@@ -18,6 +18,8 @@
 import { extractDataSjs, type SSRPost } from './ssr-parser.js';
 
 export interface ProfileFeedPreloader {
+	/** The query's Relay name, sent back as its friendly name (`BarcelonaProfileThreadsTabDirectWWWQuery`). */
+	queryName: string;
 	queryId: string;
 	userId: string;
 	/** The preloader's variables verbatim: ~60 Relay provider flags the query requires. */
@@ -31,21 +33,27 @@ export interface ProfileFeedPage {
 	endCursor: string | null;
 }
 
+/**
+ * Meta renames the query now and then: `…TabDirectQuery` became
+ * `…TabDirectWWWQuery` on 2026-12-07 ~20:00Z and every profile read failed
+ * until this matched both. `\w*?` takes the next insertion too; the
+ * Refetchable/Pagination queries put their word before `Direct`, so they never match.
+ */
 const PRELOADER_PATTERN =
-	/"adp_BarcelonaProfileThreadsTabDirectQueryRelayPreloader_[^"]*","queryID":"(\d+)","variables":(\{[^{}]*\})/;
+	/"adp_(BarcelonaProfileThreadsTabDirect\w*?Query)RelayPreloader_[^"]*","queryID":"(\d+)","variables":(\{[^{}]*\})/;
 
 export function extractProfilePreloader(html: string): ProfileFeedPreloader | null {
 	const match = html.match(PRELOADER_PATTERN);
 	if (!match) return null;
 	let variables: Record<string, unknown>;
 	try {
-		variables = JSON.parse(match[2]) as Record<string, unknown>;
+		variables = JSON.parse(match[3]) as Record<string, unknown>;
 	} catch {
 		return null;
 	}
 	const userId = variables.userID;
 	if (typeof userId !== 'string' || !/^\d+$/.test(userId)) return null;
-	return { queryId: match[1], userId, variables };
+	return { queryName: match[1], queryId: match[2], userId, variables };
 }
 
 /**

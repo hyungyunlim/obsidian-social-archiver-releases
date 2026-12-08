@@ -26,6 +26,13 @@ export interface ReleaseNote {
  * Minor patches (e.g., 2.3.1, 2.3.2) without entries are silently skipped.
  */
 export const RELEASE_NOTES: Record<string, ReleaseNote> = {
+  '4.13.1': {
+    title: 'A re-run local import finishes what the last run started',
+    date: '2026-12-09',
+    notes: `## Fixes
+
+- **A local import that stopped partway now finishes on the next run.** If **Import local archives** was interrupted after a post reached your account but before all of its photos and videos were uploaded, running it again only marked that post as already imported, and the missing files stayed missing. Now the account says which files the post is still waiting for, and the import uploads exactly those to the same archive. Nothing is duplicated, and notes, tags and highlights on it stay as they are.`,
+  },
   '4.13.0': {
     title: 'A profile note for every profile you save',
     date: '2026-12-07',
