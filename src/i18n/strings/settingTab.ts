@@ -211,6 +211,27 @@ export const settingTabStrings = {
     ko: '플러그인이 업데이트되면 새 기능과 변경 사항을 모달로 표시합니다',
   },
 
+  // --- AI agents (MCP) section: same wording as the desktop app and extension (they also carry ja) ---
+  'st.agents.heading': { en: 'AI agents (MCP)', ko: 'AI 에이전트 (MCP)' },
+  'st.agents.server.name': { en: 'Server address', ko: '서버 주소' },
+  'st.agents.server.desc': {
+    en: 'Add this address as a connector in your AI agent to let it search, read and save posts in your library.',
+    ko: 'AI 에이전트에 이 주소를 커넥터로 추가하면 에이전트가 내 보관함을 찾고, 읽고, 저장할 수 있어요.',
+  },
+  'st.agents.server.copy': { en: 'Copy', ko: '복사' },
+  'st.agents.server.copied': { en: 'Server address copied', ko: '서버 주소를 복사했어요' },
+  'st.agents.apps.name': { en: 'Connected apps', ko: '연결된 앱' },
+  'st.agents.apps.desc': {
+    en: 'See the AI agents and apps connected to your account, and end a connection.',
+    ko: '내 계정에 연결된 AI 에이전트와 앱을 보고, 연결을 끊을 수 있어요.',
+  },
+  'st.agents.guide.name': { en: 'Setup guide', ko: '설정 가이드' },
+  'st.agents.guide.desc': {
+    en: 'How to connect an agent, what it can do, and troubleshooting.',
+    ko: '에이전트 연결 방법, 할 수 있는 일, 문제 해결을 안내해요.',
+  },
+  'st.agents.open': { en: 'Open', ko: '열기' },
+
   // --- Support section ---
   'st.support.heading': { en: 'Support', ko: '지원' },
   'st.support.about.name': { en: 'About the creator', ko: '만든 사람' },

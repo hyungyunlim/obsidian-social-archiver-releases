@@ -26,6 +26,19 @@ export interface ReleaseNote {
  * Minor patches (e.g., 2.3.1, 2.3.2) without entries are silently skipped.
  */
 export const RELEASE_NOTES: Record<string, ReleaseNote> = {
+  '4.13.2': {
+    title: 'Connect AI agents from the plugin settings',
+    date: '2026-12-10',
+    notes: `## New
+
+- **AI agents (MCP) in Settings.** A new **AI agents (MCP)** section, below **AI API keys**, has what you need to connect Social Archiver to an AI agent that supports MCP connectors, such as Claude or ChatGPT:
+  - **Server address:** \`https://mcp.social-archive.org/mcp\` with a **Copy** button. Add it as a custom connector in your agent, then sign in to Social Archiver and approve it.
+  - **Connected apps:** opens the web page where you see the AI agents and apps connected to your account and end a connection.
+  - **Setup guide:** how to connect an agent, what it can do, and troubleshooting.
+
+> [!NOTE]
+> Connecting happens in your agent and on the web, so it works with any plugin version. This section only puts the address and the links where you can find them.`,
+  },
   '4.13.1': {
     title: 'A re-run local import finishes what the last run started',
     date: '2026-12-09',

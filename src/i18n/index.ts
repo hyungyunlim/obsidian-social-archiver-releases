@@ -36,6 +36,9 @@ export interface LocaleText {
   ko?: string;
 }
 
+/** A docs.social-archive.org locale. */
+export type DocsLocale = 'en' | 'ko' | 'ja';
+
 const strings = {
   ...settingTabStrings,
   ...authStrings,
@@ -73,6 +76,12 @@ export function currentLang(): string {
 /** Test seam: force a language (pass null to re-detect). */
 export function __setLanguageForTests(lang: string | null): void {
   cachedLang = lang;
+}
+
+/** Obsidian's UI language as a docs locale (the docs exist in en, ko and ja). */
+export function currentLocale(): DocsLocale {
+  const lang = currentLang();
+  return lang.startsWith('ko') ? 'ko' : lang.startsWith('ja') ? 'ja' : 'en';
 }
 
 /**

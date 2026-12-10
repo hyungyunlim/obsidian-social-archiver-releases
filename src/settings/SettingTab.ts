@@ -26,7 +26,7 @@ import {
   normalizeFrontmatterPropertyOrder,
 } from '../types/settings';
 import { mount, unmount } from 'svelte';
-import { t } from '../i18n';
+import { currentLocale, t } from '../i18n';
 import AuthSettingsTab from './AuthSettingsTab.svelte';
 import DangerZone from './DangerZone.svelte';
 import SyncSettingsTab from './SyncSettingsTab.svelte';
@@ -69,6 +69,7 @@ import {
   renderAuthorNoteLinkAlias,
 } from '../utils/author-note-links';
 import { byokSettingDefinitions } from './ByokSettingsSection';
+import { agentConnectorSettingDefinitions } from './AgentConnectorSettingsSection';
 import { getByokService } from '../services/byok/ByokService';
 
 const PERSONAL_GITHUB_URL = 'https://github.com/hyungyunlim';
@@ -217,6 +218,8 @@ export class SocialArchiverSettingTab extends PluginSettingTab {
         refresh: () => this.refresh(),
         cliDelegated: () => !Platform.isMobile && this.plugin.isCliDelegationActive?.() === true,
       }),
+      // Not account-bound either: the agent signs in on the web.
+      ...agentConnectorSettingDefinitions(),
       ...this.naverSettingDefinitions(),
       // Reddit sync is parked until API approval.
       ...this.webtoonStreamingSettingDefinitions(),
@@ -3275,9 +3278,8 @@ export class SocialArchiverSettingTab extends PluginSettingTab {
     });
     variablesNote.addClass('sa-settings-desc-small', 'st-margin-custom');
     variablesNote.setCssProps({ '--st-margin': '8px 0 4px 0' });
-    // Match the guide locale to Obsidian's UI language (docs exist for en/ko/ja only).
-    const obsidianLang = getLanguage().toLowerCase();
-    const docsLocale = obsidianLang.startsWith('ko') ? 'ko' : obsidianLang.startsWith('ja') ? 'ja' : 'en';
+    // Match the guide locale to the plugin's language (docs exist for en/ko/ja only).
+    const docsLocale = currentLocale();
     const variablesGuideLink = variablesNote.createEl('a', {
       text: t('st.fm.viewGuide'),
       href: `https://docs.social-archive.org/${docsLocale}/guide/frontmatter-template-variables`,
