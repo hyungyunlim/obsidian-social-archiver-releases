@@ -810,6 +810,8 @@ export interface SocialArchiverSettings {
    */
   locationReconcileBackfillDoneAt?: string;
   locationReconcileBackfillVersion?: number;
+  /** Set once the library cursor was rewound to {@link MEDIA_MARKS_LIVE_AT} (see `migrateSettings`). */
+  mediaMarksCursorRewound?: boolean;
 
   // Delete Sync Settings
   deleteSync: DeleteSyncSettings;
@@ -1127,6 +1129,9 @@ export function resolveViewLocation(
  * @param settings - Current settings (may be legacy format)
  * @returns Migrated settings with all required fields
  */
+/** When the server started storing video marks (D1 0227, 2026-12-11). */
+export const MEDIA_MARKS_LIVE_AT = '2026-12-11T00:00:00.000Z';
+
 export function migrateSettings(settings: Partial<SocialArchiverSettings>): SocialArchiverSettings {
   const migrated = { ...DEFAULT_SETTINGS, ...settings };
   // Record cast for accessing legacy/deprecated fields during migration without lint warnings
@@ -1470,6 +1475,17 @@ export function migrateSettings(settings: Partial<SocialArchiverSettings>): Soci
   // Initialize archive library sync settings if missing (migration)
   if (migrated.archiveLibrarySync === undefined) {
     migrated.archiveLibrarySync = DEFAULT_SETTINGS.archiveLibrarySync;
+  }
+
+  // ponytail: one-time rewind of the library cursor to when media marks went live. An older plugin
+  // synced those archives and dropped `mediaMarks`, so their notes would never get the "Media marks"
+  // list. A delta sweep from that day, not a full walk. Safe to delete once 4.14 is old news.
+  if (!migrated.mediaMarksCursorRewound) {
+    const sync = migrated.archiveLibrarySync;
+    if (sync.lastServerTime && sync.lastServerTime > MEDIA_MARKS_LIVE_AT) {
+      migrated.archiveLibrarySync = { ...sync, lastServerTime: MEDIA_MARKS_LIVE_AT };
+    }
+    migrated.mediaMarksCursorRewound = true;
   }
 
   // Initialize large-media guard threshold if missing (migration)

@@ -5,7 +5,7 @@
  * highlights and notes into Obsidian vault notes.
  *
  * Flow:
- *   ws:action_updated (hasAnnotationUpdate)
+ *   ws:action_updated (hasAnnotationUpdate / hasMediaMarksUpdate)
  *     → fetch latest archive from server
  *     → find local file via ArchiveLookupService
  *     → extract synthetic primary note (obsidian:{clientId}:primary) → comment frontmatter
@@ -92,13 +92,14 @@ export class AnnotationSyncService {
    * Handle an `action_updated` WebSocket event.
    *
    * Early-exits if:
-   * - `hasAnnotationUpdate` is not true
+   * - neither `hasAnnotationUpdate` nor `hasMediaMarksUpdate` is true (and no clear flag)
    * - `enableMobileAnnotationSync` feature toggle is off
    *
    * Otherwise, delegates to the internal sync pipeline with coalescing.
    */
   async handleActionUpdated(data: ActionUpdatedEventData): Promise<void> {
-    const shouldSyncAnnotations = data.changes.hasAnnotationUpdate === true;
+    const shouldSyncAnnotations =
+      data.changes.hasAnnotationUpdate === true || data.changes.hasMediaMarksUpdate === true;
     const shouldClearAIComments = data.changes.clearAIComments === true;
     const shouldClearTranscription = data.changes.clearTranscription === true;
     if (!shouldSyncAnnotations && !shouldClearAIComments && !shouldClearTranscription) return;
@@ -221,9 +222,10 @@ export class AnnotationSyncService {
     const archiveId = archive.id;
     const notes = archive.userNotes ?? [];
     const highlights = archive.userHighlights ?? [];
+    const mediaMarks = archive.mediaMarks ?? [];
     const noteCount = notes.length;
     const highlightCount = highlights.length;
-    const hasAnnotations = noteCount > 0 || highlightCount > 0;
+    const hasAnnotations = noteCount > 0 || highlightCount > 0 || mediaMarks.length > 0;
     const hasAICommentSnapshot = Array.isArray(archive.aiComments);
     const aiCommentEntries = hasAICommentSnapshot
       ? toAICommentMarkdownEntries(archive.aiComments ?? [])
@@ -296,6 +298,7 @@ export class AnnotationSyncService {
       notes,
       highlights,
       sourcePath: file.path,
+      ...(mediaMarks.length > 0 ? { mediaMarks, media: archive.media ?? [] } : {}),
       ...(placeNoteBindings.size > 0 ? { placeNoteBindings } : {}),
     });
 
@@ -331,7 +334,7 @@ export class AnnotationSyncService {
     console.debug(
       '[AnnotationSyncService] Annotation sync complete:',
       file.path,
-      { noteCount, highlightCount, hasAnnotations }
+      { noteCount, highlightCount, mediaMarkCount: mediaMarks.length, hasAnnotations }
     );
   }
 

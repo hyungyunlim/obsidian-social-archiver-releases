@@ -141,7 +141,7 @@ export interface YamlFrontmatter {
   notesRevision?: number;
   /** Number of text highlights attached to this archive in the mobile app */
   userHighlightCount?: number;
-  /** True when at least one note or highlight exists for this archive */
+  /** True when at least one note, highlight or video/audio mark exists for this archive */
   hasAnnotations?: boolean;
   // Large Media Guard fields (see prd-large-media-guard.md)
   /**

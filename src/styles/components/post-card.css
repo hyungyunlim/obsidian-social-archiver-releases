@@ -1523,6 +1523,138 @@ button.pcr-action-btn {
 
 /* Linked archives (relation connections) — end of card body, read-only.
    Quiet titled section, parity with the mobile relation section. */
+/* Video marks: badge on the card's media, list at the card's end (CardMarksRenderer). */
+.pcr-marks-host {
+  position: relative;
+}
+
+/* Scoped under the host/list: Obsidian's `button:not(.clickable-icon)` rule outranks a lone class. */
+.pcr-marks-host .pcr-marks-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 11;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: auto;
+  padding: 3px 8px;
+  border: none;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  box-shadow: none;
+  color: #fff;
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.pcr-marks-host .pcr-marks-badge:hover,
+.pcr-marks-host .pcr-marks-badge.is-open {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+.pcr-marks-badge-icon {
+  display: inline-flex;
+}
+
+.pcr-marks-badge-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.pcr-card-marks {
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+  margin: 10px 0 4px;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--background-modifier-border);
+  list-style: none;
+}
+
+.pcr-card-marks.is-open {
+  display: flex;
+}
+
+.pcr-card-marks [data-color='none'] { --mark-color: var(--text-muted); }
+.pcr-card-marks [data-color='yellow'] { --mark-color: rgba(234, 179, 8, 0.9); }
+.pcr-card-marks [data-color='green'] { --mark-color: rgba(34, 197, 94, 0.9); }
+.pcr-card-marks [data-color='blue'] { --mark-color: rgba(59, 130, 246, 0.9); }
+.pcr-card-marks [data-color='pink'] { --mark-color: rgba(236, 72, 153, 0.9); }
+.pcr-card-marks [data-color='orange'] { --mark-color: rgba(249, 115, 22, 0.9); }
+
+.pcr-card-marks .pcr-card-mark {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  height: auto;
+  padding: 5px 6px;
+  border: none;
+  border-radius: var(--radius-s);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+  font-weight: normal;
+  text-align: left;
+  white-space: normal;
+  cursor: pointer;
+}
+
+.pcr-card-marks .pcr-card-mark:hover,
+.pcr-card-marks .pcr-card-mark:focus-visible {
+  background: var(--background-modifier-hover);
+}
+
+/* The mark's color in its shape: a tick (moment) or a bar (range). */
+.pcr-card-mark-glyph {
+  flex-shrink: 0;
+  align-self: center;
+  width: 3px;
+  height: 12px;
+  margin: 0 5px;
+  border-radius: 2px;
+  background: var(--mark-color);
+}
+
+.pcr-card-mark.is-range .pcr-card-mark-glyph {
+  width: 13px;
+  height: 5px;
+  margin: 0;
+}
+
+.pcr-card-mark-time {
+  flex-shrink: 0;
+  color: var(--text-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.pcr-card-mark-repeat {
+  flex-shrink: 0;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: hsla(var(--interactive-accent-hsl), 0.14);
+  color: var(--text-accent);
+  font-size: var(--font-ui-smaller);
+}
+
+.pcr-card-mark-note {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
 .pcr-linked-archives {
   margin: 10px 0 4px;
   padding: 8px 10px;

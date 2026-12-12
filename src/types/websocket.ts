@@ -101,6 +101,8 @@ export interface ActionUpdatedEventData {
     shareUrl?: string | null;
     /** True when userNotes or userHighlights were modified on the archive */
     hasAnnotationUpdate?: boolean;
+    /** True when the archive's video/audio marks (`mediaMarks`) changed */
+    hasMediaMarksUpdate?: boolean;
     /** Authoritative semantic note revision after the mutation. */
     notesRevision?: number;
     /** True when an exact place-bound note changed. */

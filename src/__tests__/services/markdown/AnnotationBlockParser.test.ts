@@ -10,7 +10,7 @@
 import { describe, it, expect } from 'vitest';
 import { parseAnnotationBlock } from '../../../services/markdown/AnnotationBlockParser';
 import { AnnotationRenderer } from '../../../services/AnnotationRenderer';
-import type { UserNote, TextHighlight } from '../../../types/annotations';
+import type { MediaMark, UserNote, TextHighlight } from '../../../types/annotations';
 
 function makeNote(overrides: Partial<UserNote> = {}): UserNote {
   return {
@@ -114,5 +114,54 @@ describe('parseAnnotationBlock', () => {
     const block = renderer.render({ notes: [note], highlights: [] });
     const parsed = parseAnnotationBlock(block);
     expect(parsed!.notes[0]!.content).toBe('see [[Some Note|alias]] now');
+  });
+});
+
+describe('parseAnnotationBlock — media marks (timeline card)', () => {
+  const renderer = new AnnotationRenderer();
+  const mark = (overrides: Partial<MediaMark>): MediaMark => ({
+    id: overrides.id ?? `m-${overrides.start ?? 0}`,
+    mediaIndex: 0,
+    start: 0,
+    createdAt: '2026-12-12T00:00:00.000Z',
+    updatedAt: '2026-12-12T00:00:00.000Z',
+    ...overrides,
+  });
+
+  it('reads back what the renderer writes: media, times, color, play range, multi-line note', () => {
+    const block = renderer.render({
+      notes: [makeNote()],
+      highlights: [],
+      mediaMarks: [
+        mark({ mediaIndex: 1, start: 83.6, end: 105, color: 'pink', trim: true, note: 'too slow — cut\n---\nthen keep' }),
+        mark({ mediaIndex: 2, start: 3723 }),
+        mark({ mediaIndex: 1, start: 5, color: 'green' }),
+      ],
+      media: [{ type: 'image' }, { type: 'video' }, { type: 'video' }],
+    });
+    expect(block).toContain('- Video 1 · 1:23–1:45 · pink (play range) — too slow — cut');
+
+    const parsed = parseAnnotationBlock(block)!;
+    expect(parsed.notes).toHaveLength(1);
+    expect(parsed.mediaMarks).toEqual([
+      { media: { kind: 'video', n: 1 }, start: 5, color: 'green', trim: false },
+      { media: { kind: 'video', n: 1 }, start: 83, end: 105, color: 'pink', trim: true, note: 'too slow — cut\n---\nthen keep' },
+      { media: { kind: 'video', n: 2 }, start: 3723, trim: false },
+    ]);
+  });
+
+  it('has no media name when the archive has one video', () => {
+    const block = renderer.render({
+      notes: [],
+      highlights: [],
+      mediaMarks: [mark({ start: 61, end: 70, note: 'look' })],
+      media: [{ type: 'video' }],
+    });
+    expect(parseAnnotationBlock(block)!.mediaMarks).toEqual([{ start: 61, end: 70, trim: false, note: 'look' }]);
+  });
+
+  it('is empty when the block has no marks', () => {
+    const block = renderer.render({ notes: [makeNote()], highlights: [] });
+    expect(parseAnnotationBlock(block)!.mediaMarks).toEqual([]);
   });
 });

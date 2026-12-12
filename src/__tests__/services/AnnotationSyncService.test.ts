@@ -471,6 +471,72 @@ describe('AnnotationSyncService', () => {
     });
   });
 
+  // ── Media marks ──
+
+  describe('media marks', () => {
+    const mark = {
+      id: 'm1',
+      mediaIndex: 1,
+      start: 83,
+      end: 105,
+      note: 'cut here',
+      createdAt: '2026-12-11T00:00:00Z',
+      updatedAt: '2026-12-11T00:00:00Z',
+    };
+
+    it('syncs on hasMediaMarksUpdate alone', async () => {
+      const file = makeFile('Social Archives/test.md');
+      const apiClient = makeWorkersApiClient();
+      const service = new AnnotationSyncService(
+        makeApp() as any,
+        apiClient as any,
+        makeArchiveLookup({ byId: file }) as any,
+        makeAnnotationRenderer('block') as any,
+        makeSectionManager('patched') as any,
+        makeSettings()
+      );
+
+      await service.handleActionUpdated(makeActionUpdatedData({ changes: { hasMediaMarksUpdate: true } }));
+
+      expect(apiClient.getUserArchive).toHaveBeenCalledWith('archive-123');
+    });
+
+    it('renders an archive with only marks and counts it as annotated', async () => {
+      const file = makeFile('Social Archives/test.md');
+      const capturedFm: Record<string, unknown> = {};
+      const media = [{ type: 'image', url: 'a' }, { type: 'video', url: 'b', duration: 120 }];
+      const app = {
+        vault: { read: vi.fn().mockResolvedValue('body'), modify: vi.fn() },
+        fileManager: {
+          processFrontMatter: vi.fn().mockImplementation(async (_file: TFile, updater: (fm: Record<string, unknown>) => void) => {
+            updater(capturedFm);
+          }),
+        },
+      };
+      const renderer = makeAnnotationRenderer('block');
+      const service = new AnnotationSyncService(
+        app as any,
+        makeWorkersApiClient({ mediaMarks: [mark], media }) as any,
+        makeArchiveLookup({ byId: file }) as any,
+        renderer as any,
+        makeSectionManager('patched') as any,
+        makeSettings()
+      );
+
+      await service.handleActionUpdated(makeActionUpdatedData({ changes: { hasMediaMarksUpdate: true } }));
+
+      expect(renderer.render).toHaveBeenCalledWith({
+        notes: [],
+        highlights: [],
+        mediaMarks: [mark],
+        media,
+        sourcePath: 'Social Archives/test.md',
+      });
+      expect(capturedFm.hasAnnotations).toBe(true);
+      expect(app.vault.modify).toHaveBeenCalledWith(file, 'patched');
+    });
+  });
+
   // ── Empty annotations ──
 
   describe('empty annotations', () => {

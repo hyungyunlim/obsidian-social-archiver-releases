@@ -5,6 +5,19 @@ import { TranscriptRenderer } from './TranscriptRenderer';
 import { HtmlMediaPlaybackAdapter } from '../controllers/PlaybackAdapter';
 import { maybeProxyCdnUrl } from '../../../utils/cdnProxy';
 
+/** Each rendered carousel's "show item i" (it creates the item on first show); see {@link showGalleryItem}. */
+const galleryItemShowers = new WeakMap<HTMLElement, (index: number) => HTMLElement | null>();
+
+/**
+ * Bring item `index` of the carousel rendered into `container` to the front and
+ * return its element (a `<video>`, an `<img>`, or the audio player's wrapper),
+ * or null when there is no carousel there or no such item.
+ */
+export function showGalleryItem(container: HTMLElement, index: number): HTMLElement | null {
+  const carousel = container.querySelector<HTMLElement>(':scope > .mgr-carousel');
+  return (carousel && galleryItemShowers.get(carousel)?.(index)) ?? null;
+}
+
 /**
  * MediaGalleryRenderer - Renders media carousel with thumbnails
  * Single Responsibility: Media gallery UI rendering
@@ -531,7 +544,7 @@ export class MediaGalleryRenderer {
     // Track the audio element if one is created
     let renderedAudioElement: HTMLAudioElement | null = null;
     const carouselContainer = container.createDiv({
-      cls: 'relative mt-2 rounded-lg overflow-hidden'
+      cls: 'relative mt-2 rounded-lg overflow-hidden mgr-carousel'
     });
 
     // Extract links from post content if available
@@ -751,6 +764,12 @@ export class MediaGalleryRenderer {
         });
       }
     };
+
+    galleryItemShowers.set(carouselContainer, (index) => {
+      if (index < 0 || index >= media.length) return null;
+      showMedia(index);
+      return mediaElements[index] ?? null;
+    });
 
     // Navigation buttons (always shown on hover if multiple media)
     if (media.length > 1) {

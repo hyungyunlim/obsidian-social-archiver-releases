@@ -102,6 +102,32 @@ export interface TextHighlight {
 }
 
 // ============================================================================
+// Media Mark
+// ============================================================================
+
+/**
+ * A moment / range on one of the archive's videos or audio files (bookmark,
+ * feedback, play range). Edited on mobile and desktop; the plugin only renders
+ * them into the managed annotation block.
+ */
+export type { MediaMark, MediaMarkColor } from '../vendor/highlight-core';
+
+/**
+ * A media mark as the note's "Media marks" list writes it (reverse of
+ * `AnnotationRenderer`), for the timeline card. Times are whole seconds — the
+ * list shows `m:ss`. `media` names the item as the list does (`Video 2` →
+ * `{ kind: 'video', n: 2 }`); absent when the archive has one video.
+ */
+export interface CardMediaMark {
+  media?: { kind: 'video' | 'audio' | 'media'; n: number };
+  start: number;
+  end?: number;
+  color?: import('../vendor/highlight-core').MediaMarkColor;
+  trim: boolean;
+  note?: string;
+}
+
+// ============================================================================
 // User Note
 // ============================================================================
 

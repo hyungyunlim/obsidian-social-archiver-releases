@@ -3017,7 +3017,8 @@ export default class SocialArchiverPlugin extends Plugin {
                     (archive.userHighlightCount ?? 0) > 0 ||
                     (archive.userNoteCount ?? 0) > 0 ||
                     (archive.userNotes?.length ?? 0) > 0 ||
-                    (archive.userHighlights?.length ?? 0) > 0;
+                    (archive.userHighlights?.length ?? 0) > 0 ||
+                    (archive.mediaMarks?.length ?? 0) > 0;
                   if (hasAnnotations) {
                     await annotationSync.applyAnnotationState(file, archive);
                   }

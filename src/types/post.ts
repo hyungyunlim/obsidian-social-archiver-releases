@@ -366,6 +366,8 @@ export interface PostData {
    * local-formatted display string from `formatLocalTimestamp` (not ISO).
    */
   userNotes?: Array<{ content: string; createdAt: string | null }>;
+  /** Video marks parsed from the same block's "Media marks" list (read-only; badge + list on the card). */
+  mediaMarks?: import('./annotations').CardMediaMark[];
   readerChat?: ReaderChatTimelineSection;
   /**
    * Relation rows parsed from the managed `## Linked archives` block (reverse

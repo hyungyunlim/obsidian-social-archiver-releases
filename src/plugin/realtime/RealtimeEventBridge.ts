@@ -1298,7 +1298,12 @@ export class RealtimeEventBridge {
 
         // Annotation sync: patch managed block and frontmatter in the local vault note
         const settings = this.deps.settings();
-        if (msg.data.changes.hasAnnotationUpdate || msg.data.changes.clearAIComments || msg.data.changes.clearTranscription) {
+        if (
+          msg.data.changes.hasAnnotationUpdate ||
+          msg.data.changes.hasMediaMarksUpdate ||
+          msg.data.changes.clearAIComments ||
+          msg.data.changes.clearTranscription
+        ) {
           if (!settings.enableMobileAnnotationSync) {
             console.debug('[Social Archiver] Annotation update received but Mobile Annotation Sync is disabled. Enable it in Settings → Mobile sync.');
             if (msg.data.changes.placeContextNoteUpdated) {

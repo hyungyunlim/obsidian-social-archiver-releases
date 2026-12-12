@@ -21,4 +21,6 @@ export { offsetFullToVisible, offsetVisibleToFull, resolveVisibleEnd, resolveVis
 export { CONTEXT_WINDOW, buildHighlightContext, collectMatchIndices, resolveHighlightRange, scoreHighlightCandidate, } from './highlight-utils';
 export { buildPreAnchoredHighlights, detectCoordinateVersion, isWriteBackEligible, loadHighlightsForRender, } from './dual-read';
 export type { LoadHighlightsForRenderOptions, LoadHighlightsForRenderResult, } from './dual-read';
+export { MEDIA_MARKS_MAX, MEDIA_MARK_NOTE_MAX, formatMarkRange, formatMarkTime, marksForMedia, removeMediaMark, trimRangeFor, upsertMediaMark, } from './media-marks';
+export type { MediaMark, MediaMarkColor } from './media-marks';
 //# sourceMappingURL=index.d.ts.map

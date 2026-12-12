@@ -35,4 +35,5 @@ export { CONTEXT_WINDOW, buildHighlightContext, collectMatchIndices, resolveHigh
 // Phase 3 — Dual-read + coordinate-version detection (see src/dual-read.ts)
 // ===========================================================================
 export { buildPreAnchoredHighlights, detectCoordinateVersion, isWriteBackEligible, loadHighlightsForRender, } from './dual-read';
+export { MEDIA_MARKS_MAX, MEDIA_MARK_NOTE_MAX, formatMarkRange, formatMarkTime, marksForMedia, removeMediaMark, trimRangeFor, upsertMediaMark, } from './media-marks';
 //# sourceMappingURL=index.js.map

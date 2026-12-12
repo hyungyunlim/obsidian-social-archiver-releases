@@ -26,6 +26,18 @@ export interface ReleaseNote {
  * Minor patches (e.g., 2.3.1, 2.3.2) without entries are silently skipped.
  */
 export const RELEASE_NOTES: Record<string, ReleaseNote> = {
+  '4.14.0': {
+    title: 'Video marks in your notes and on timeline cards',
+    date: '2026-12-12',
+    notes: `## New
+
+- **Video marks in your notes.** Marks you leave on a post's video in the desktop or mobile app, a moment or a range with its note, now appear in the note's **Mobile Annotations** section as a **Media marks** list, one line per mark: \`- 1:23–1:45 · pink (play range) — note\`. The range that repeats says **(play range)**, and when a post has several videos each line names its video (\`Video 2 ·\`). Change a mark on another device and the note follows.
+- **Marks on timeline cards.** A post with marks shows their count in a badge on its media. Click it to list them at the bottom of the card: the color, the time, **Repeat** on the play range, and the note. Click a mark to switch to that video and play it from there.
+- **Marks you already made** reach your notes shortly after updating, once the plugin syncs your library.
+
+> [!NOTE]
+> Marks are made and edited in the desktop app (0.12.5 and later) and the mobile app (2.7.8 and later). The plugin shows them.`,
+  },
   '4.13.2': {
     title: 'Connect AI agents from the plugin settings',
     date: '2026-12-10',

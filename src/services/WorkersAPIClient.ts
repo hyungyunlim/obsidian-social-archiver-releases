@@ -19,7 +19,7 @@ import type {
   DeletePendingJobResponse,
   CancelPendingJobResponse,
 } from '@/types/pending-job';
-import type { TextHighlight, UserNote } from '@/types/annotations';
+import type { MediaMark, TextHighlight, UserNote } from '@/types/annotations';
 import type { AuthorProfileSystemUpsertInput, AuthorProfileUpsertInput, UserAuthorProfile } from '@/types/author-profile';
 import type { BillingEventApiPayload, BillingEventsResponse } from '@/types/billing-events';
 import type { AICommentType } from '@/types/ai-comment';
@@ -917,6 +917,8 @@ export interface UserArchive {
   noteSyncMode?: 'legacy' | 'ops_v1';
   userHighlights?: TextHighlight[];
   userHighlightCount?: number;
+  /** Video/audio marks (owner-only; `[]` when none). `mediaIndex` indexes `media`. */
+  mediaMarks?: MediaMark[];
   aiComments?: AICommentPayload[];
   whisperTranscript?: WhisperTranscriptProjection | null;
   transcriptionLanguage?: string | null;

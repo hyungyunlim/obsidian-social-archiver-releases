@@ -7,7 +7,8 @@
 
 import { describe, it, expect } from 'vitest';
 import { AnnotationRenderer } from '../../services/AnnotationRenderer';
-import type { UserNote, TextHighlight } from '../../types/annotations';
+import type { MediaMark, UserNote, TextHighlight } from '../../types/annotations';
+import { parseAnnotationBlock } from '../../services/markdown/AnnotationBlockParser';
 import type { MentionResolvers } from '../../utils/note-mentions';
 
 // ─── Fixtures ────────────────────────────────────────────
@@ -34,6 +35,17 @@ function makeHighlight(overrides: Partial<TextHighlight> = {}): TextHighlight {
     color: 'yellow',
     createdAt: '2026-03-19T14:30:00.000Z',
     updatedAt: '2026-03-19T14:30:00.000Z',
+    ...overrides,
+  };
+}
+
+function makeMark(overrides: Partial<MediaMark> = {}): MediaMark {
+  return {
+    id: 'mark-1',
+    mediaIndex: 0,
+    start: 83,
+    createdAt: '2026-12-11T00:00:00.000Z',
+    updatedAt: '2026-12-11T00:00:00.000Z',
     ...overrides,
   };
 }
@@ -342,6 +354,92 @@ describe('AnnotationRenderer', () => {
       const first = r.render({ notes: [note], highlights: [], sourcePath: 'a.md' });
       const second = r.render({ notes: [note], highlights: [], sourcePath: 'a.md' });
       expect(second).toBe(first);
+    });
+  });
+
+  // ── Media marks ──
+
+  describe('media marks', () => {
+    const oneVideo = [{ type: 'video' }];
+
+    it('renders the block for an archive with only marks', () => {
+      const result = renderer.render({
+        notes: [],
+        highlights: [],
+        mediaMarks: [makeMark({ end: 105, note: 'too slow here' })],
+        media: oneVideo,
+      });
+
+      expect(result.startsWith(START)).toBe(true);
+      expect(result).toContain('## Mobile Annotations');
+      expect(result).toContain('### Media marks (1)\n\n- 1:23–1:45 — too slow here');
+      expect(result).not.toContain('### Notes');
+      expect(result).not.toContain('### Highlights');
+    });
+
+    it('writes a moment without a note as just its time and flags the play range', () => {
+      const result = renderer.render({
+        notes: [],
+        highlights: [],
+        mediaMarks: [
+          makeMark({ id: 'b', start: 60, end: 90, trim: true }),
+          makeMark({ id: 'a', start: 5 }),
+        ],
+        media: oneVideo,
+      });
+
+      expect(result).toContain('### Media marks (2)\n\n- 0:05\n- 1:00–1:30 (play range)\n');
+    });
+
+    it('sorts by media then start and names the item when there is more than one video/audio', () => {
+      const result = renderer.render({
+        notes: [],
+        highlights: [],
+        mediaMarks: [
+          makeMark({ id: 'c', mediaIndex: 3, start: 10 }),
+          makeMark({ id: 'b', mediaIndex: 1, start: 30 }),
+          makeMark({ id: 'a', mediaIndex: 1, start: 20, note: 'intro' }),
+        ],
+        media: [{ type: 'image' }, { type: 'video' }, { type: 'image' }, { type: 'audio' }],
+      });
+
+      expect(result).toContain(
+        '### Media marks (3)\n\n- Video 1 · 0:20 — intro\n- Video 1 · 0:30\n- Audio 1 · 0:10\n',
+      );
+    });
+
+    it('drops marks made on a different file at that index', () => {
+      const result = renderer.render({
+        notes: [],
+        highlights: [],
+        mediaMarks: [makeMark({ mediaDuration: 300 })],
+        media: [{ type: 'video', duration: 30 }],
+      });
+
+      expect(result).toBe('');
+    });
+
+    it('keeps a multi-line note inside its list item', () => {
+      const result = renderer.render({
+        notes: [],
+        highlights: [],
+        mediaMarks: [makeMark({ note: 'first\n---\nlast' })],
+        media: oneVideo,
+      });
+
+      expect(result).toContain('- 1:23 — first\n  \\---\n  last');
+    });
+
+    it('comes after highlights and notes without breaking the notes parser', () => {
+      const result = renderer.render({
+        notes: [makeNote({ content: 'a note' })],
+        highlights: [makeHighlight()],
+        mediaMarks: [makeMark()],
+        media: oneVideo,
+      });
+
+      expect(result.indexOf('### Notes')).toBeLessThan(result.indexOf('### Media marks'));
+      expect(parseAnnotationBlock(result)?.notes.map((note) => note.content)).toEqual(['a note']);
     });
   });
 });

@@ -3,6 +3,7 @@ import {
   DEFAULT_SETTINGS,
   migrateSettings,
   createDefaultTimelineFilters,
+  MEDIA_MARKS_LIVE_AT,
 } from '@/types/settings';
 import type { SocialArchiverSettings } from '@/types/settings';
 
@@ -156,6 +157,34 @@ describe('settings', () => {
       } as Partial<SocialArchiverSettings>);
 
       expect(migrated.defaultTimelineSortBy).toBe(DEFAULT_SETTINGS.defaultTimelineSortBy);
+    });
+  });
+
+  describe('media marks cursor rewind (one time)', () => {
+    const synced = (lastServerTime: string): Partial<SocialArchiverSettings> => ({
+      archiveLibrarySync: {
+        ...DEFAULT_SETTINGS.archiveLibrarySync,
+        completedAt: '2026-12-01T00:00:00.000Z',
+        lastServerTime,
+      },
+    });
+
+    it('moves a cursor past the marks launch back to it, once', () => {
+      const first = migrateSettings(synced('2026-12-12T09:00:00.000Z'));
+      expect(first.archiveLibrarySync.lastServerTime).toBe(MEDIA_MARKS_LIVE_AT);
+      expect(first.archiveLibrarySync.completedAt).toBe('2026-12-01T00:00:00.000Z');
+      expect(first.mediaMarksCursorRewound).toBe(true);
+
+      const later = migrateSettings({ ...first, archiveLibrarySync: { ...first.archiveLibrarySync, lastServerTime: '2026-12-13T00:00:00.000Z' } });
+      expect(later.archiveLibrarySync.lastServerTime).toBe('2026-12-13T00:00:00.000Z');
+    });
+
+    it('leaves an older cursor and a vault that never synced alone', () => {
+      expect(migrateSettings(synced('2026-12-01T00:00:00.000Z')).archiveLibrarySync.lastServerTime)
+        .toBe('2026-12-01T00:00:00.000Z');
+      const fresh = migrateSettings({});
+      expect(fresh.archiveLibrarySync.lastServerTime).toBe('');
+      expect(fresh.mediaMarksCursorRewound).toBe(true);
     });
   });
 

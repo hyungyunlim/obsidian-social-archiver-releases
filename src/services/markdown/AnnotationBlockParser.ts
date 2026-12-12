@@ -2,7 +2,7 @@
  * AnnotationBlockParser
  *
  * Single Responsibility: Parse the managed "Mobile Annotations" block back into
- * structured note/highlight data. This is the exact reverse of
+ * structured note/highlight/media-mark data. This is the exact reverse of
  * `AnnotationRenderer.render` — it reads what the renderer writes, so the
  * timeline can display mobile notes that the content-text extractor drops
  * (the block is appended AFTER the `**Platform:**` footer).
@@ -23,6 +23,8 @@
  *     not ISO — kept verbatim as display strings.
  */
 
+import type { CardMediaMark } from '../../types/annotations';
+
 const ANNOTATIONS_START_MARKER = '<!-- social-archiver:annotations:start -->';
 const ANNOTATIONS_END_MARKER = '<!-- social-archiver:annotations:end -->';
 
@@ -38,6 +40,7 @@ export interface ParsedAnnotationNote {
 export interface ParsedAnnotationBlock {
   notes: ParsedAnnotationNote[];
   highlightCount: number;
+  mediaMarks: CardMediaMark[];
 }
 
 /**
@@ -60,8 +63,57 @@ export function parseAnnotationBlock(markdown: string): ParsedAnnotationBlock | 
 
   const highlightCount = parseSectionCount(inner, 'Highlights');
   const notes = parseNotesSection(inner);
+  const mediaMarks = parseMediaMarksSection(inner);
 
-  return { notes, highlightCount };
+  return { notes, highlightCount, mediaMarks };
+}
+
+const MARK_TIME = String.raw`\d+(?::\d{2}){1,2}`;
+/** `- Video 2 · 1:23–1:45 · pink (play range) — note`, every part but the start optional. */
+const MARK_LINE = new RegExp(
+  String.raw`^- (?:(Video|Audio|Media) (\d+) · )?(${MARK_TIME})(?:–(${MARK_TIME}))?` +
+    String.raw`(?: · (yellow|green|blue|pink|orange))?( \(play range\))?(?: — (.*))?$`,
+);
+
+/** `1:23` → 83, `1:02:03` → 3723. */
+function markSeconds(time: string): number {
+  return time.split(':').reduce((total, part) => total * 60 + Number(part), 0);
+}
+
+/**
+ * The `### Media marks (N)` list: one `- ` line per mark; a multi-line note
+ * continues on lines indented two spaces (`\---` unescaped). Lines that are not
+ * a mark line are skipped.
+ */
+function parseMediaMarksSection(inner: string): CardMediaMark[] {
+  const headerIdx = inner.search(/^###\s+Media marks\s+\(\d+\)\s*$/m);
+  if (headerIdx === -1) return [];
+  let body = inner.slice(headerIdx).split('\n').slice(1).join('\n');
+  const nextSection = body.search(/^###\s+/m);
+  if (nextSection !== -1) body = body.slice(0, nextSection);
+
+  const marks: CardMediaMark[] = [];
+  let current: CardMediaMark | null = null;
+  for (const line of body.split('\n')) {
+    const match = MARK_LINE.exec(line);
+    if (match) {
+      const [, kind, n, start = '0', end, color, playRange, note] = match;
+      current = {
+        ...(kind && n ? { media: { kind: kind.toLowerCase() as 'video' | 'audio' | 'media', n: Number(n) } } : {}),
+        start: markSeconds(start),
+        ...(end ? { end: markSeconds(end) } : {}),
+        ...(color ? { color: color as CardMediaMark['color'] } : {}),
+        trim: Boolean(playRange) && Boolean(end),
+        ...(note ? { note } : {}),
+      };
+      marks.push(current);
+    } else if (current && line.startsWith('  ')) {
+      current.note = `${current.note ?? ''}\n${line.slice(2).replace(/^\\(-{3,})$/, '$1')}`;
+    } else {
+      current = null;
+    }
+  }
+  return marks;
 }
 
 /**

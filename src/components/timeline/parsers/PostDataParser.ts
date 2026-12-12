@@ -596,6 +596,9 @@ export class PostDataParser {
       const userNotes = annotationBlock && annotationBlock.notes.length > 0
         ? annotationBlock.notes
         : undefined;
+      const mediaMarks = annotationBlock && annotationBlock.mediaMarks.length > 0
+        ? annotationBlock.mediaMarks
+        : undefined;
 
       // Parse relation rows from the managed "## Linked archives" block — it
       // sits after the footer too, so the same raw-content rule applies.
@@ -631,6 +634,7 @@ export class PostDataParser {
         archiveTags,
         comment: frontmatter.comment, // User's personal note
         userNotes, // Mobile user notes parsed from the annotation block (read-only)
+        mediaMarks, // Video marks parsed from the same block (read-only)
         readerChat,
         linkedArchives, // Relation rows parsed from the linked-archives block (read-only)
         like: frontmatter.like, // User's personal like

@@ -14,6 +14,7 @@ import {
   getPublisherIconEntry,
 } from '../../../services/IconService';
 import { MediaGalleryRenderer } from './MediaGalleryRenderer';
+import { renderCardMarks } from './CardMarksRenderer';
 import { CommentRenderer } from './CommentRenderer';
 import { YouTubeEmbedRenderer } from './YouTubeEmbedRenderer';
 import { extractTikTokVideoId, hasDirectTikTokVideoMedia } from './tiktokMedia';
@@ -1253,6 +1254,11 @@ export class PostCardRenderer extends Component {
     // for map-place archives (those ARE the place and render a map card).
     if (!isEmbedded) {
       this.renderLocationStrip(contentArea, post);
+    }
+
+    // Video marks: badge on the media, list here at the card's end (closed until the badge is pressed).
+    if (!isEmbedded) {
+      renderCardMarks(contentArea, post);
     }
 
     // Linked archives (relation connections) — end of the card body, before

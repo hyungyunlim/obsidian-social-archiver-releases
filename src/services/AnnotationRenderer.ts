@@ -11,8 +11,9 @@
  * API, so the resolvers carry the only vault coupling (wired in main.ts).
  */
 
-import type { UserNote, TextHighlight } from '@/types/annotations';
+import type { MediaMark, UserNote, TextHighlight } from '@/types/annotations';
 import { convertInternalMentions, type MentionResolvers } from '@/utils/note-mentions';
+import { formatMarkRange, marksForMedia } from '../vendor/highlight-core';
 
 // ─── Constants ───────────────────────────────────────────
 
@@ -93,6 +94,56 @@ function safePlaceLabel(value: string): string {
   return value.trim().replace(/\s+/gu, ' ').replace(/[[\]`*_]/gu, '\\$&');
 }
 
+/** The archive's media list, as far as mark rendering needs it. */
+export type MarkMediaList = ReadonlyArray<{ readonly type: string; readonly duration?: number }>;
+
+const isTimedMedia = (type: string | undefined): boolean => type === 'video' || type === 'audio';
+
+/** `Video 2` = the archive's second video; `Media 3` when index 2 is not a video/audio item. */
+function mediaMarkLabel(media: MarkMediaList, index: number): string {
+  const type = media[index]?.type;
+  if (!isTimedMedia(type)) return `Media ${index + 1}`;
+  const nth = media.slice(0, index + 1).filter((item) => item.type === type).length;
+  return `${type === 'audio' ? 'Audio' : 'Video'} ${nth}`;
+}
+
+/**
+ * One list line per mark, by media then start: `- 1:23–1:45 · pink (play range) — note`
+ * (`AnnotationBlockParser` reads it back for the timeline card).
+ * Continuation lines of a multi-line note are indented so they stay inside the
+ * list item. Marks made on a different file at that index (duration mismatch)
+ * are left out, like every other client does via `marksForMedia`.
+ */
+function renderMediaMarkLines(
+  marks: readonly MediaMark[],
+  media: MarkMediaList,
+  convertNote: (text: string) => string,
+): string[] {
+  const indices = [...new Set(marks.map((mark) => mark.mediaIndex))].sort((a, b) => a - b);
+  const labelled = indices.length > 1 || media.filter((item) => isTimedMedia(item.type)).length > 1;
+  return indices.flatMap((index) => {
+    const prefix = labelled ? `${mediaMarkLabel(media, index)} · ` : '';
+    return marksForMedia(marks, index, media[index]?.duration).map((mark) => {
+      const color = mark.color ? ` · ${mark.color}` : '';
+      const playRange = mark.trim && mark.end !== undefined ? ' (play range)' : '';
+      const note = mark.note?.trim() ? ` — ${indentListContinuation(convertNote(mark.note.trim()))}` : '';
+      return `- ${prefix}${formatMarkRange(mark)}${color}${playRange}${note}`;
+    });
+  });
+}
+
+/** Indent every line after the first so a multi-line note stays in its list item. */
+function indentListContinuation(text: string): string {
+  return text
+    .split('\n')
+    .map((line, i) => {
+      if (i === 0) return line;
+      // A bare `---` would turn the line above into a setext heading.
+      return /^-{3,}$/.test(line.trim()) ? `  \\${line.trim()}` : `  ${line}`;
+    })
+    .join('\n');
+}
+
 // ─── Renderer ────────────────────────────────────────────
 
 export class AnnotationRenderer {
@@ -112,7 +163,7 @@ export class AnnotationRenderer {
   /**
    * Render notes and highlights into the managed annotation block string.
    *
-   * Returns an empty string when both arrays are empty — the caller
+   * Returns an empty string when there are no notes, highlights or media marks — the caller
    * (AnnotationSectionManager) will remove the managed block in that case.
    *
    * Mention tokens (`socialarchiver://archive/...`, `socialarchiver://author?...`)
@@ -124,13 +175,21 @@ export class AnnotationRenderer {
   render(params: {
     notes: UserNote[];
     highlights: TextHighlight[];
+    /** Video/audio marks; `media` is the archive's media list they index into. */
+    mediaMarks?: readonly MediaMark[];
+    media?: MarkMediaList;
     sourcePath?: string;
     placeNoteBindings?: ReadonlyMap<string, PlaceNoteBinding>;
   }): string {
     const { notes, highlights } = params;
     const sourcePath = params.sourcePath ?? '';
+    const markLines = renderMediaMarkLines(
+      params.mediaMarks ?? [],
+      params.media ?? [],
+      (text) => convertInternalMentions(text, this.resolvers, sourcePath),
+    );
 
-    if (notes.length === 0 && highlights.length === 0) {
+    if (notes.length === 0 && highlights.length === 0 && markLines.length === 0) {
       return '';
     }
 
@@ -201,6 +260,11 @@ export class AnnotationRenderer {
       }
 
       sections.push(noteLines.join('\n'));
+    }
+
+    // ── Media marks ──
+    if (markLines.length > 0) {
+      sections.push([`### Media marks (${markLines.length})`, '', ...markLines].join('\n'));
     }
 
     // ── Assemble ──

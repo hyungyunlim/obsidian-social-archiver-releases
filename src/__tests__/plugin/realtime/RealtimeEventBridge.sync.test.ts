@@ -456,6 +456,20 @@ describe('RealtimeEventBridge -- subscription sync reliability', () => {
     expect(resyncArchive).not.toHaveBeenCalled();
   });
 
+  it('hands a media-marks-only action_updated to the annotation sync', async () => {
+    const events = makeEvents();
+    const handleActionUpdated = vi.fn().mockResolvedValue(undefined);
+    const bridge = new RealtimeEventBridge(makeDeps({
+      events,
+      annotationSyncService: { handleActionUpdated } as any,
+    }));
+    bridge.setup();
+
+    const data = { archiveId: 'archive-1', changes: { hasMediaMarksUpdate: true }, updatedAt: '', timestamp: 0 };
+    await events.trigger('ws:action_updated', { type: 'action_updated', data });
+    await vi.waitFor(() => expect(handleActionUpdated).toHaveBeenCalledWith(data));
+  });
+
   it('handles transcription status updates when transcription execution is disabled', async () => {
     const drainBacklog = vi.fn().mockResolvedValue(undefined);
     const handleRequestedJob = vi.fn().mockResolvedValue(undefined);
