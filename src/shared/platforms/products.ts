@@ -2,7 +2,7 @@
  * AUTO-GENERATED FILE - DO NOT EDIT DIRECTLY
  *
  * Source: shared/platforms/products.ts
- * Generated: 2026-08-06T05:11:27.900Z
+ * Generated: 2026-12-17T09:25:30.890Z
  *
  * To modify, edit the source file in shared/platforms/ and run:
  *   npm run sync:shared
@@ -47,6 +47,14 @@ export interface ProductRating {
   readonly count?: number;
 }
 
+export interface ProductReviewSnippet {
+  readonly text: string;
+  readonly rating?: number;
+  readonly author?: string;
+  readonly date?: string;
+  readonly option?: string;
+}
+
 /**
  * Normalized product snapshot, frozen at extraction time.
  *
@@ -80,6 +88,8 @@ export interface ProductSnapshot {
   // ── trust signals ────────────────────────────────────────────────────
   rating?: ProductRating;
   purchaseCount?: number;
+  /** Top rendered review snippets captured from the product page (bounded). */
+  reviews?: ProductReviewSnippet[];
 
   // ── identity ─────────────────────────────────────────────────────────
   brand?: string;

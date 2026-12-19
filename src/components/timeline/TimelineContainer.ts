@@ -8875,6 +8875,15 @@ export class TimelineContainer {
     }
     if (this.collectionMode.isCollaborativeActive()) return;
 
+    // Gallery and mosaic both read filteredPosts. Most callers only change the
+    // filter state (tag/store/author chips, filter panel, sort, the Shopping,
+    // Places and My Posts toggles), so it is recomputed here, once for every
+    // caller; skipping that left the grid unfiltered until the user visited the
+    // timeline (releases#61).
+    this.reconcileStoreSelection();
+    this.reconcilePostAuthorSelection();
+    this.filteredPosts = this.applyCurrentFiltersAndSort();
+
     // Mosaic shares every gallery dispatch site but renders posts, not media files.
     if (this.viewMode === 'mosaic') {
       this.renderMosaicContent();
@@ -8987,22 +8996,12 @@ export class TimelineContainer {
       // Create GalleryViewRenderer for all gallery logic
       this.galleryRenderer = new GalleryViewRenderer(this.app, this.vault);
 
-      // Get current search query from filter state
-      const currentFilter = this.filterSortManager.getFilterState();
-
-      // An empty result means "nothing matched", but this fallback reads it as
-      // "no filter" and shows every loaded post. Every other filter has always
-      // relied on that, so Shopping opts in rather than changing it wholesale:
-      // toggling Shopping with no products has to yield an empty gallery, not
-      // every photo in the vault.
-      const scopeToFilteredPosts = this.filteredPosts.length > 0 || currentFilter.productsOnly || currentFilter.myPostsOnly;
-
-      // Media from the same parsed posts the timeline and mosaic render.
-      const mediaItems = this.galleryRenderer.extractMediaItems(
-        scopeToFilteredPosts ? this.filteredPosts : this.posts,
-        currentFilter.platforms.size > 0 ? currentFilter.platforms : undefined,
-        currentFilter.searchQuery
-      );
+      // Media from exactly the posts the timeline and mosaic show. filteredPosts
+      // already carries every filter, platform and search included, so nothing
+      // is re-filtered here, and an empty result stays empty: falling back to
+      // every post showed the whole library for a tag whose posts were all
+      // archived (releases#61).
+      const mediaItems = this.galleryRenderer.extractMediaItems(this.filteredPosts);
 
       loadingEl.remove();
 

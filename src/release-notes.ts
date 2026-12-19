@@ -26,6 +26,14 @@ export interface ReleaseNote {
  * Minor patches (e.g., 2.3.1, 2.3.2) without entries are silently skipped.
  */
 export const RELEASE_NOTES: Record<string, ReleaseNote> = {
+  '4.14.1': {
+    title: 'Tag filters work in the gallery and mosaic views',
+    date: '2026-12-19',
+    notes: `## Fixed
+
+- **Tags filter the gallery and mosaic views.** Clicking a tag in the Media Gallery or Mosaic view now narrows the grid right away. Before, the grid stayed unfiltered until you went back to the timeline. The same was true of the store and author chips, the filter panel, sorting, and the Shopping, Places and My Posts buttons; they all apply at once now.
+- **The gallery shows exactly what the timeline shows.** When nothing matched, for example a tag whose posts are all archived, the gallery showed media from your whole library; now it is empty. Search in the gallery also finds the same posts as the timeline.`,
+  },
   '4.14.0': {
     title: 'Video marks in your notes and on timeline cards',
     date: '2026-12-12',

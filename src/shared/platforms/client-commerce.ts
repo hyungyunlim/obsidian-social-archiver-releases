@@ -2,7 +2,7 @@
  * AUTO-GENERATED FILE - DO NOT EDIT DIRECTLY
  *
  * Source: shared/platforms/client-commerce.ts
- * Generated: 2026-08-02T11:32:26.264Z
+ * Generated: 2026-12-17T07:04:24.143Z
  *
  * To modify, edit the source file in shared/platforms/ and run:
  *   npm run sync:shared
@@ -13,6 +13,8 @@ import type { ProductSnapshot } from './products';
 export const CLIENT_PRODUCT_SCHEMA_VERSION = 1 as const;
 export const CLIENT_PRODUCT_EXTRACTOR_VERSION = 'commerce-dom-v1';
 export const MAX_CLIENT_PRODUCT_IMAGES = 12;
+export const MAX_CLIENT_PRODUCT_REVIEWS = 5;
+export const MAX_CLIENT_PRODUCT_REVIEW_TEXT_LENGTH = 500;
 
 export type ClientProductCaptureSurface =
   | 'chrome-clip'
@@ -85,6 +87,8 @@ const COUPANG_SHORT_HOST = 'link.coupang.com';
 const COUPANG_SHORT_PATH = /^\/a\/[A-Za-z0-9_-]+\/?$/;
 const GMARKET_HOST = /(^|\.)gmarket\.co\.kr$/i;
 const NAVER_STORE_HOST = /^(?:smartstore|brand)\.naver\.com$/i;
+const NAVER_SHOPPING_HOST = /^shopping\.naver\.com$/i;
+const NAVER_SHOPPING_PRODUCT_PATH = /^\/(?:ns\/products|window-products\/[^/]+)\/(\d+)(?:\/|$)/i;
 const OLIVEYOUNG_HOST = /(^|\.)oliveyoung\.co\.kr$/i;
 const OHOU_HOST = /(^|\.)ohou\.se$/i;
 const WALMART_HOST = /(^|\.)walmart\.com$/i;
@@ -165,6 +169,10 @@ export function readClientOnlyProductIdentity(value: string): ProviderProductIde
   }
   if (NAVER_STORE_HOST.test(host)) {
     const productId = /^\/[^/]+\/products\/(\d+)(?:\/|$)/i.exec(url.pathname)?.[1];
+    return productId ? { provider: 'naver-store', id: productId } : null;
+  }
+  if (NAVER_SHOPPING_HOST.test(host)) {
+    const productId = NAVER_SHOPPING_PRODUCT_PATH.exec(url.pathname)?.[1];
     return productId ? { provider: 'naver-store', id: productId } : null;
   }
   if (OLIVEYOUNG_HOST.test(host) && /\/store\/goods\/getGoodsDetail\.do$/i.test(url.pathname)) {
@@ -443,6 +451,33 @@ export function validateClientProductEnvelope(
     || (snapshot.image !== undefined && !isPublicClientProductUrl(snapshot.image))
   ) {
     return { valid: false, code: 'INVALID_SNAPSHOT' };
+  }
+  if (snapshot.reviews !== undefined) {
+    if (!Array.isArray(snapshot.reviews) || snapshot.reviews.length > MAX_CLIENT_PRODUCT_REVIEWS) {
+      return { valid: false, code: 'INVALID_SNAPSHOT' };
+    }
+    for (const review of snapshot.reviews) {
+      if (
+        !review
+        || typeof review !== 'object'
+        || typeof review.text !== 'string'
+        || !review.text.trim()
+        || review.text.trim().length > MAX_CLIENT_PRODUCT_REVIEW_TEXT_LENGTH
+      ) {
+        return { valid: false, code: 'INVALID_SNAPSHOT' };
+      }
+      if (
+        review.rating !== undefined
+        && (typeof review.rating !== 'number' || !Number.isFinite(review.rating) || review.rating < 0 || review.rating > 10)
+      ) {
+        return { valid: false, code: 'INVALID_SNAPSHOT' };
+      }
+      for (const metaField of [review.author, review.date, review.option]) {
+        if (metaField !== undefined && (typeof metaField !== 'string' || metaField.trim().length > 120)) {
+          return { valid: false, code: 'INVALID_SNAPSHOT' };
+        }
+      }
+    }
   }
 
   // A background session is intentionally narrower than interactive browser

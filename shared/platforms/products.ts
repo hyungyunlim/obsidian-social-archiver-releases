@@ -37,6 +37,14 @@ export interface ProductRating {
   readonly count?: number;
 }
 
+export interface ProductReviewSnippet {
+  readonly text: string;
+  readonly rating?: number;
+  readonly author?: string;
+  readonly date?: string;
+  readonly option?: string;
+}
+
 /**
  * Normalized product snapshot, frozen at extraction time.
  *
@@ -70,6 +78,8 @@ export interface ProductSnapshot {
   // ── trust signals ────────────────────────────────────────────────────
   rating?: ProductRating;
   purchaseCount?: number;
+  /** Top rendered review snippets captured from the product page (bounded). */
+  reviews?: ProductReviewSnippet[];
 
   // ── identity ─────────────────────────────────────────────────────────
   brand?: string;

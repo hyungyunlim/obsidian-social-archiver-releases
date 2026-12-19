@@ -36,7 +36,8 @@
 
 export type PostPageRead =
 	| { outcome: 'ok'; media: Record<string, unknown> }
-	| { outcome: 'private' | 'gated' }
+	| { outcome: 'private' }
+	| { outcome: 'gated'; ageRestricted: boolean }
 	| { outcome: 'error_page' | 'withheld' | 'unreadable' };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -93,7 +94,13 @@ export function readPostPage(html: string, shortcode: string): PostPageRead {
 			if (isRecord(media.user)) delete media.user.polaris_ordered_timeline_connection;
 			return { outcome: 'ok', media };
 		}
-		if (!media && polaris.gating_ruling) return { outcome: 'gated' };
+		if (!media && polaris.gating_ruling) {
+			// 2026-12-13, an 18+ reel: { gating_type: 3, title: "Age-restricted content",
+			// description: "This content is age-restricted based on your age or account
+			// settings." } (both fetchers ask for en-US). Told apart so the user hears
+			// "age-restricted", not "not public".
+			return { outcome: 'gated', ageRestricted: /age-restricted/i.test(JSON.stringify(polaris.gating_ruling)) };
+		}
 		return { outcome: 'unreadable' };
 	}
 
