@@ -1,7 +1,8 @@
 /**
  * Gallery and mosaic apply the current filters (releases#61): a tag picked in
  * either grid used to do nothing until the user visited the timeline, because
- * the grids re-rendered a filteredPosts list nothing had recomputed.
+ * the grids re-rendered a filteredPosts list nothing had recomputed. The
+ * timeline's result count had the same gap: it kept the last full render's.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { TimelineContainer } from '@/components/timeline/TimelineContainer';
@@ -17,6 +18,7 @@ vi.mock('obsidian', async (importOriginal) => ({
   AbstractInputSuggest: class {},
   BasesView: class {},
   PluginSettingTab: class {},
+  setIcon: vi.fn(),
 }));
 // The import graph's only two Svelte files; neither renders on this path, and
 // neither parses under vitest.
@@ -94,5 +96,39 @@ describe('TimelineContainer grid filters (releases#61)', () => {
     expect(extract).toHaveBeenLastCalledWith([]);
 
     extract.mockRestore();
+  });
+});
+
+describe('TimelineContainer result count', () => {
+  it('follows a filter change made without a full render', async () => {
+    const filter = new FilterSortManager({ activeTab: 'all' });
+    const containerEl = document.body.createDiv();
+    const view = Object.assign(Object.create(TimelineContainer.prototype) as Record<string, unknown>, {
+      viewMode: 'timeline',
+      isSubscriptionViewActive: false,
+      collectionMode: { isCollaborativeActive: () => false, getActiveId: () => null },
+      filterSortManager: filter,
+      posts: [cat, dog],
+      failedAttemptPosts: [],
+      filteredPosts: [cat, dog],
+      indexEntries: [],
+      selectionMode: false,
+      selectedPostPaths: new Set<string>(),
+      containerEl,
+      bulkSelectionContainer: containerEl.createDiv(),
+      plugin: { settings: { enableLazyLoad: true } },
+      renderPostsFeed: vi.fn(),
+    }) as unknown as { updatePostsFeedIncremental(): Promise<void> };
+    const count = (): string | null | undefined => containerEl.querySelector('.tc-selection-count-pill')?.textContent;
+
+    filter.updateFilter({ selectedTags: new Set(['cats']) });
+    await view.updatePostsFeedIncremental();
+    expect(count()).toBe('1');
+
+    filter.updateFilter({ selectedTags: new Set(['cats', 'dogs']) });
+    await view.updatePostsFeedIncremental();
+    expect(count()).toBe('2');
+
+    containerEl.remove();
   });
 });

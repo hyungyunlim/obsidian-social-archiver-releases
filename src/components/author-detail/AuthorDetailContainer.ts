@@ -46,7 +46,7 @@ import {
   getPlatformSimpleIcon as getIconServiceSimpleIcon,
   getPlatformLucideIcon as getIconServiceLucideIcon
 } from '../../services/IconService';
-import { UNTAGGED_FILTER_ID, type TagWithCount } from '../../types/tag';
+import type { TagWithCount } from '../../types/tag';
 import AuthorProfileHeader from './AuthorProfileHeader.svelte';
 
 // ============================================================================
@@ -239,16 +239,13 @@ export class AuthorDetailContainer {
     this.sortDropdown.onRerender(() => this.rerenderToolbar());
 
     // Initialize TagChipBar
-    this.tagChipBar = new TagChipBar((tagName: string | null) => {
-      if (tagName === UNTAGGED_FILTER_ID) {
-        this.filterSortManager.updateFilter({ selectedTags: new Set(), untaggedOnly: true });
-      } else if (tagName) {
-        this.filterSortManager.updateFilter({ selectedTags: new Set([tagName]), untaggedOnly: false });
-      } else {
-        this.filterSortManager.updateFilter({ selectedTags: new Set(), untaggedOnly: false });
-      }
-      this.applyFiltersAndRenderFeed();
-    });
+    this.tagChipBar = new TagChipBar(
+      () => this.filterSortManager.getFilterState(),
+      (selectedTags, untaggedOnly) => {
+        this.filterSortManager.updateFilter({ selectedTags, untaggedOnly });
+        this.applyFiltersAndRenderFeed();
+      },
+    );
 
     // Wire PostCardRenderer callbacks
     this.setupRendererCallbacks();

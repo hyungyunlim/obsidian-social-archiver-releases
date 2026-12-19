@@ -1,23 +1,30 @@
-import { UNTAGGED_FILTER_ID, type TagWithCount } from '@/types/tag';
+import type { TagWithCount } from '@/types/tag';
+
+/** The tag part of a filter state: tag names (any match), or posts without a tag. */
+export interface TagSelection {
+  selectedTags: ReadonlySet<string>;
+  untaggedOnly: boolean;
+}
 
 /**
  * TagChipBar - Horizontal scrollable tag chip bar for filtering
  *
  * Single Responsibility: Render tag chips and handle tag selection
  *
- * The selected value passed to `onTagSelect` is either a tag name,
- * UNTAGGED_FILTER_ID (posts without any tag), or null ("All").
+ * Several tags can be selected at once (a post matches when it has any of
+ * them). "Untagged" and the tags exclude each other; "All" clears both.
+ * The selection is read from the owner's filter state on every render, so a
+ * reset elsewhere never leaves a stale chip highlighted.
  */
 export class TagChipBar {
   private containerEl: HTMLElement | null = null;
-  private onTagSelect: (tagName: string | null) => void;
-  private selectedTag: string | null = null;
   private currentTags: TagWithCount[] = [];
   private untaggedCount = 0;
 
-  constructor(onTagSelect: (tagName: string | null) => void) {
-    this.onTagSelect = onTagSelect;
-  }
+  constructor(
+    private readonly getSelection: () => TagSelection,
+    private readonly onChange: (selectedTags: Set<string>, untaggedOnly: boolean) => void,
+  ) {}
 
   /**
    * Render the tag chip bar into a parent element
@@ -46,11 +53,6 @@ export class TagChipBar {
     this.renderChips();
   }
 
-  /** Set the selected tag externally */
-  setSelectedTag(tagName: string | null): void {
-    this.selectedTag = tagName;
-  }
-
   /** Destroy the component */
   destroy(): void {
     if (this.containerEl) {
@@ -69,58 +71,54 @@ export class TagChipBar {
     // Clear existing chips but keep the container in place
     this.containerEl.empty();
 
+    const { selectedTags, untaggedOnly } = this.getSelection();
+
     // "All" chip
     this.renderChip(this.containerEl, {
       label: 'All',
       count: null,
       color: null,
-      isSelected: this.selectedTag === null,
-      onClick: () => {
-        this.selectedTag = null;
-        this.renderChips();
-        this.onTagSelect(null);
-      },
+      isSelected: selectedTags.size === 0 && !untaggedOnly,
+      onClick: () => this.select(new Set(), false),
     });
 
     // "Untagged" chip (posts without any tag) — shown when such posts exist,
     // or while selected so the active filter can still be toggled off
-    if (this.untaggedCount > 0 || this.selectedTag === UNTAGGED_FILTER_ID) {
+    if (this.untaggedCount > 0 || untaggedOnly) {
       this.renderChip(this.containerEl, {
         label: 'Untagged',
         count: this.untaggedCount,
         color: null,
-        isSelected: this.selectedTag === UNTAGGED_FILTER_ID,
-        onClick: () => {
-          if (this.selectedTag === UNTAGGED_FILTER_ID) {
-            this.selectedTag = null;
-          } else {
-            this.selectedTag = UNTAGGED_FILTER_ID;
-          }
-          this.renderChips();
-          this.onTagSelect(this.selectedTag);
-        },
+        isSelected: untaggedOnly,
+        onClick: () => this.select(new Set(), !untaggedOnly),
       });
     }
 
-    // Tag chips (sorted by sortOrder)
+    // Tag chips (sorted by sortOrder); a click adds or removes that one tag
     const sorted = [...this.currentTags].sort((a, b) => a.sortOrder - b.sortOrder);
     for (const tag of sorted) {
+      const isSelected = selectedTags.has(tag.name);
       this.renderChip(this.containerEl, {
         label: tag.name,
         count: tag.archiveCount,
         color: tag.color,
-        isSelected: this.selectedTag === tag.name,
+        isSelected,
         onClick: () => {
-          if (this.selectedTag === tag.name) {
-            this.selectedTag = null;
+          const next = new Set(selectedTags);
+          if (isSelected) {
+            next.delete(tag.name);
           } else {
-            this.selectedTag = tag.name;
+            next.add(tag.name);
           }
-          this.renderChips();
-          this.onTagSelect(this.selectedTag);
+          this.select(next, false);
         },
       });
     }
+  }
+
+  private select(selectedTags: Set<string>, untaggedOnly: boolean): void {
+    this.onChange(selectedTags, untaggedOnly);
+    this.renderChips();
   }
 
   private renderChip(

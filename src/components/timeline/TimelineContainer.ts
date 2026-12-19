@@ -54,7 +54,6 @@ import { PlaceKindWriter } from './places/PlaceKindWriter';
 import { PlaceListRenderer } from './places/PlaceListRenderer';
 import { PlaceMapRenderer } from './places/PlaceMapRenderer';
 import { aggregatePlaces, type PlaceSummary } from '../../utils/placeAggregation';
-import { UNTAGGED_FILTER_ID } from '../../types/tag';
 import { ReaderModeOverlay, type ReaderModeContext, type ReaderOpenOptions } from './reader/ReaderModeOverlay';
 import { SeriesGroupingService, type TimelineItem, isSeriesGroup } from '../../services/SeriesGroupingService';
 // SeriesGroup imported for type use only if needed in future
@@ -518,18 +517,15 @@ export class TimelineContainer {
     );
 
     // Initialize TagChipBar for tag-based filtering
-    this.tagChipBar = new TagChipBar((tagName: string | null) => {
-      const filterState = this.filterSortManager.getFilterState();
-      filterState.selectedTags.clear();
-      const untaggedOnly = tagName === UNTAGGED_FILTER_ID;
-      if (tagName && !untaggedOnly) {
-        filterState.selectedTags.add(tagName);
-      }
-      this.filterSortManager.updateFilter({ selectedTags: filterState.selectedTags, untaggedOnly });
+    this.tagChipBar = new TagChipBar(
+      () => this.filterSortManager.getFilterState(),
+      (selectedTags, untaggedOnly) => {
+        this.filterSortManager.updateFilter({ selectedTags, untaggedOnly });
 
-      // Phase 3: Use incremental DOM update
-      void this.updatePostsFeedIncremental();
-    });
+        // Phase 3: Use incremental DOM update
+        void this.updatePostsFeedIncremental();
+      },
+    );
 
     // A marker and a row are one gesture with one destination, which is the
     // mobile tab's rule — both `onMarkerPress` and a list press route to the
@@ -5855,6 +5851,13 @@ export class TimelineContainer {
 
     // Also update legacy PostData filtered list
     this.filteredPosts = this.applyCurrentFiltersAndSort();
+
+    // The row above the feed shows the result count and whether Select is
+    // enabled; outside selection mode nothing else on this path redraws it, so
+    // a tag, the filter panel or a search left the count of the last full render.
+    if (!this.selectionMode && this.bulkSelectionContainer?.isConnected) {
+      this.renderBulkSelectionControls(this.containerEl.querySelector('.tag-chip-bar') !== null);
+    }
 
     if (this.failedAttemptPosts.length > 0 && this.filterSortManager.getFilterState().activeTab === 'inbox') {
       await this.renderPostsFeed();

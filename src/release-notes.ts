@@ -26,6 +26,18 @@ export interface ReleaseNote {
  * Minor patches (e.g., 2.3.1, 2.3.2) without entries are silently skipped.
  */
 export const RELEASE_NOTES: Record<string, ReleaseNote> = {
+  '4.15.0': {
+    title: 'Filter by several tags at once',
+    date: '2026-12-19',
+    notes: `## New
+
+- **Pick several tags at once.** In the tag bar, each click now adds or removes that tag, and you see the posts that have any of the tags you picked. This works in the timeline, the Media Gallery and Mosaic views, and on an author's page. **All** clears the selection; **Untagged** still shows only posts without tags.
+
+## Fixed
+
+- **The post count follows your filters.** The number at the right end of the row with **Select** now changes as soon as you pick a tag, use the filter panel, sort or search. Before, it kept the count from the last full redraw.
+- **Reset filters clears the tag bar.** After **Reset filters**, the tag you had picked no longer stays highlighted.`,
+  },
   '4.14.1': {
     title: 'Tag filters work in the gallery and mosaic views',
     date: '2026-12-19',
