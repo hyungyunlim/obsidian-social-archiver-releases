@@ -512,13 +512,69 @@ const LANGUAGE_REMINDER_TYPES: ReadonlySet<string> = new Set([
  * models (Codex) into that language: 24 of 2,265 Korean summaries came back in
  * Japanese or Arabic (feedback #281). Empty for 'auto' and unmapped codes.
  */
-function getClosingLanguageReminder(
+export function getClosingLanguageReminder(
 	outputLanguage: AIOutputLanguage | (string & {}),
 	type: string,
 ): string {
 	const langName = LANGUAGE_FULL_NAMES[outputLanguage as Exclude<AIOutputLanguage, 'auto'>];
 	if (!langName || !LANGUAGE_REMINDER_TYPES.has(type)) return '';
 	return `\n\nWrite your response in ${langName}, whatever language the content above is in.`;
+}
+
+/**
+ * The output language as a system prompt line, for Claude Code. Its user turn
+ * is mostly the post, and a line inside it is not always enough: on a Japanese
+ * post whose Korean summary kept coming back Japanese, 3 of 12 runs answered
+ * in Japanese without this line and 0 of 12 with it (feedback #295). Empty
+ * where the closing reminder is.
+ */
+export function getOutputLanguageSystemLine(
+	outputLanguage: AIOutputLanguage | (string & {}) | undefined,
+	type: string,
+): string {
+	const langName = LANGUAGE_FULL_NAMES[outputLanguage as Exclude<AIOutputLanguage, 'auto'>];
+	if (!langName || !LANGUAGE_REMINDER_TYPES.has(type)) return '';
+	return `Write every answer in ${langName}, whatever language the content is in.`;
+}
+
+/** The script each non-Latin output language is written in (Japanese counts kanji as its own). */
+const OWN_SCRIPT: Partial<Record<string, RegExp>> = {
+	ko: /[ᄀ-ᇿ㄰-㆏가-힣]/g,
+	ja: /[぀-ヿ一-鿿]/g,
+	zh: /[一-鿿]/g,
+	th: /[฀-๿]/g,
+	ru: /[Ѐ-ӿ]/g,
+	ar: /[؀-ۿ]/g,
+	hi: /[ऀ-ॿ]/g,
+};
+const LATIN_LETTERS = /[A-Za-zÀ-ɏḀ-ỿ]/g;
+const NON_LATIN_LETTERS = /[ᄀ-ᇿ㄰-㆏가-힣぀-ヿ一-鿿฀-๿Ѐ-ӿ؀-ۿऀ-ॿ]/g;
+
+/**
+ * True when an analysis answer is plainly not in the asked language, judged by
+ * script: a Korean summary that came back in Japanese, Chinese or English. The
+ * prompt names the language before and after the content, and Claude still
+ * answers in the post's language now and then: 14 of about 4,100 Korean
+ * summaries (feedback #295). Latin languages are not told apart from each
+ * other; 'auto', unmapped codes and the types without a reminder are never
+ * judged.
+ */
+export function missesOutputLanguage(
+	text: string,
+	outputLanguage: AIOutputLanguage | (string & {}),
+	type: string,
+): boolean {
+	if (!LANGUAGE_FULL_NAMES[outputLanguage as Exclude<AIOutputLanguage, 'auto'>]) return false;
+	if (!LANGUAGE_REMINDER_TYPES.has(type)) return false;
+	const count = (pattern: RegExp) => text.match(pattern)?.length ?? 0;
+	const latin = count(LATIN_LETTERS);
+	const nonLatin = count(NON_LATIN_LETTERS);
+	if (latin + nonLatin < 10) return false;
+	const own = OWN_SCRIPT[outputLanguage];
+	if (!own) return nonLatin > latin;
+	const mine = count(own);
+	// Another script outweighs the asked one, or English words with almost none of it.
+	return mine < nonLatin - mine || mine * 10 < latin;
 }
 
 /**

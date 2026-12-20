@@ -34,7 +34,13 @@ import { ProcessManager } from './ProcessManager';
 import { buildAICommentPrompt } from './ai-comment/prompt-builder';
 import { generateByokComment } from './byok/ByokCommentGenerator';
 import { getByokService } from './byok/ByokService';
-import { formatResearchReport, isByokStoredProviderId, type ByokStoredProviderId } from '../vendor/byok-ai-core';
+import {
+  formatResearchReport,
+  getOutputLanguageSystemLine,
+  isByokStoredProviderId,
+  missesOutputLanguage,
+  type ByokStoredProviderId,
+} from '../vendor/byok-ai-core';
 import { t } from '../i18n';
 
 export { buildAICommentPrompt } from './ai-comment/prompt-builder';
@@ -226,10 +232,18 @@ export class AICommentService {
     this.lastExecutedModel = null;
 
     const engine = options.cli;
-    if (isByokStoredProviderId(engine)) {
-      return this.generateWithByok(content, { ...options, cli: engine });
+    const run = () =>
+      isByokStoredProviderId(engine)
+        ? this.generateWithByok(content, { ...options, cli: engine })
+        : this.generateWithCli(content, { ...options, cli: engine });
+    const first = await run();
+    // A model sometimes answers in the post's language (a Korean summary in
+    // Japanese) and a second run usually obeys (feedback #295).
+    // ponytail: one retry, and the second answer is kept whatever it is.
+    if (this.isCancelled || !missesOutputLanguage(first.content, options.outputLanguage ?? 'auto', options.type)) {
+      return first;
     }
-    return this.generateWithCli(content, { ...options, cli: engine });
+    return run();
   }
 
   /** The user's own provider key: no process, works on mobile too. */
@@ -511,7 +525,14 @@ export class AICommentService {
 
     switch (cli) {
       case 'claude':
-        return this.buildClaudeCommand(cliPath, finalPrompt, options.type, isWindows, options.model);
+        return this.buildClaudeCommand(
+          cliPath,
+          finalPrompt,
+          options.type,
+          isWindows,
+          options.model,
+          getOutputLanguageSystemLine(options.outputLanguage, options.type),
+        );
 
       case 'gemini':
         return this.buildGeminiCommand(cliPath, finalPrompt, isWindows, options.model);
@@ -538,6 +559,7 @@ export class AICommentService {
     commentType: AICommentType,
     isWindows: boolean,
     model?: string,
+    systemLine = '',
   ): { command: string; args: string[]; stdinPrompt?: string } {
     // Set max-turns based on comment type and content length
     // - factcheck: needs web searches + response generation, allow 10 turns
@@ -571,7 +593,11 @@ export class AICommentService {
     }
 
     const selectedModel = this.normalizeModel(model);
-    const modelArgs = selectedModel ? ['--model', selectedModel] : [];
+    // The output language as a system line: Claude Code's user turn is mostly the post (feedback #295).
+    const modelArgs = [
+      ...(selectedModel ? ['--model', selectedModel] : []),
+      ...(systemLine ? ['--append-system-prompt', systemLine] : []),
+    ];
 
     // On Windows, pass prompt via stdin to avoid shell escaping issues
     if (isWindows) {

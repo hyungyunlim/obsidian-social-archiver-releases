@@ -18,7 +18,12 @@ import {
   getConnectionsFormatSection,
   getTimestampInstruction,
 } from '../../types/ai-comment';
-import { buildArticleContext, buildResearchPrompt, promptToText } from '../../vendor/byok-ai-core';
+import {
+  buildArticleContext,
+  buildResearchPrompt,
+  getClosingLanguageReminder,
+  promptToText,
+} from '../../vendor/byok-ai-core';
 import nodeRequire from '../../utils/nodeRequire';
 
 /**
@@ -164,5 +169,6 @@ Content:
     prompt = prompt.replace(/\{\{currentNoteName\}\}/g, '');
   }
 
-  return prompt;
+  // The language once more after the content: a long post that comes last pulls some models into its language (#281).
+  return prompt + getClosingLanguageReminder(outputLanguage, options.type);
 }

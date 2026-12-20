@@ -26,6 +26,14 @@ export interface ReleaseNote {
  * Minor patches (e.g., 2.3.1, 2.3.2) without entries are silently skipped.
  */
 export const RELEASE_NOTES: Record<string, ReleaseNote> = {
+  '4.15.1': {
+    title: 'AI comments stay in the language you picked',
+    date: '2026-12-21',
+    notes: `## Fixed
+
+- **AI comments come back in your language.** A summary or another analysis of a post written in a different language sometimes came back in the post's language, for example a Korean summary of a Japanese post written in Japanese. The plugin now repeats your chosen output language after the post, and with a local Claude CLI it also passes the language as a standing instruction. In a test on a post whose Korean summary kept coming back in Japanese, Claude answered in Korean 12 times out of 12.
+- **One automatic retry.** If an answer is still plainly in another language, the plugin runs it once more and keeps the second answer. This applies to summaries, fact checks, critiques, key points, sentiment, related notes and glossaries, with a local AI or your own API key (with your own key, the retry is one more request). Custom prompts, translations and reformatting are left as they are.`,
+  },
   '4.15.0': {
     title: 'Filter by several tags at once',
     date: '2026-12-19',

@@ -113,7 +113,13 @@ export {
   formatResearchReport,
   type ByokResearchDepth,
 } from './research';
-export { COMMENT_SYSTEM_INSTRUCTIONS, buildCommentPrompt } from './comment-prompts';
+export {
+  COMMENT_SYSTEM_INSTRUCTIONS,
+  buildCommentPrompt,
+  getClosingLanguageReminder,
+  getOutputLanguageSystemLine,
+  missesOutputLanguage,
+} from './comment-prompts';
 export {
   COMPOSER_AFTER_MAX_CHARS,
   COMPOSER_AI_ACTIONS,
