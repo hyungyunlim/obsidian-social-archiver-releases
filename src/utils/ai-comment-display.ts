@@ -15,6 +15,9 @@ const LOCAL_PROVIDER_DISPLAY: Record<string, Pick<ProviderDisplay, 'icon' | 'pro
   // Desktop app's on-device executor; the label round-trips through the
   // markdown header parser as "apple-intelligence" → 'apple'.
   apple: { icon: '🍎', providerLabel: 'Apple Intelligence' },
+  // An AI agent's note (MCP connector). 🤖 is a header icon older plugins
+  // recognise; "AI agent" round-trips through the header parser as "ai-agent".
+  agent: { icon: '🤖', providerLabel: 'AI agent' },
   // The user's own provider keys: "OpenAI API" round-trips as "openai-api".
   // ⚡ is already a header icon older plugins recognise, so they keep the
   // header as a comment boundary.
@@ -34,7 +37,10 @@ export function getAICommentDisplay(meta: Pick<AICommentMeta, 'cli' | 'model' | 
     return {
       icon: local.icon,
       providerLabel: local.providerLabel,
-      modelLabel: meta.cli === 'apple' ? 'On-device' : formatAIModelLabel(meta.executedModel || meta.model),
+      modelLabel: meta.cli === 'apple'
+        ? 'On-device'
+        // An agent's `model` is its name, not a model id.
+        : meta.cli === 'agent' ? meta.model?.trim() ?? '' : formatAIModelLabel(meta.executedModel || meta.model),
       headerLabel: local.providerLabel,
     };
   }

@@ -59,7 +59,7 @@ function makeDeps(options: {
   };
 
   const outbound = {
-    addSuppression: vi.fn(),
+    markInboundWrite: vi.fn(),
     primeSnapshot: vi.fn(),
     flushPendingSyncs: vi.fn().mockResolvedValue(undefined),
     hasPendingSync: vi.fn().mockReturnValue(false),
@@ -104,7 +104,7 @@ describe('ArchiveTagBackfillService', () => {
     expect(fmByPath.get(file.path)?.archiveTags).toEqual(['travel']);
     expect(result.updatedCount).toBe(1);
     // Suppressed + primed, otherwise our own write bounces back to the server.
-    expect(outbound.addSuppression).toHaveBeenCalledWith('archive-1');
+    expect(outbound.markInboundWrite).toHaveBeenCalledWith('archive-1');
     expect(outbound.primeSnapshot).toHaveBeenCalledWith(file.path, ['travel']);
   });
 
@@ -259,7 +259,7 @@ describe('ArchiveTagBackfillService', () => {
     expect(result.serverDeletedPairs).toBe(1);
     expect(result.updatedCount).toBe(1);
     // Removal must not bounce back to the server as an outbound diff.
-    expect(outbound.addSuppression).toHaveBeenCalledWith('archive-1');
+    expect(outbound.markInboundWrite).toHaveBeenCalledWith('archive-1');
     expect(outbound.primeSnapshot).toHaveBeenCalledWith(file.path, ['local-only']);
   });
 

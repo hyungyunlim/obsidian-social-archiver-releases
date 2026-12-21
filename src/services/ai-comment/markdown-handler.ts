@@ -228,7 +228,7 @@ function parseCommentHeader(header: string, model?: string): ParsedHeader | null
  * Note: 🦙 (Ollama) kept in regex patterns for backwards compatibility with existing comments.
  */
 function isValidCommentProvider(value: string): value is AICommentProviderId {
-  return ['claude', 'gemini', 'codex', 'apple', 'workers-ai'].includes(value) || isByokStoredProviderId(value);
+  return ['claude', 'gemini', 'codex', 'apple', 'workers-ai', 'agent'].includes(value) || isByokStoredProviderId(value);
 }
 
 function parseHeaderProvider(providerPart: string, model?: string): AICommentProviderId | null {
@@ -239,6 +239,7 @@ function parseHeaderProvider(providerPart: string, model?: string): AICommentPro
     const normalized = providerName.replace(/\s+/g, '-');
     if (normalized === 'cloud-ai') return 'workers-ai';
     if (normalized === 'apple-intelligence') return 'apple';
+    if (normalized === 'ai-agent') return 'agent';
     if (isValidCommentProvider(normalized)) return normalized;
   }
 

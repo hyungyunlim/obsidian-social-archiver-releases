@@ -9,7 +9,7 @@
  * 5. `tags` frontmatter is NOT modified
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // Mock TimelineView (and its deep imports that require Obsidian Component) before importing RealtimeEventBridge
 vi.mock('../../../views/TimelineView', () => ({
@@ -23,6 +23,7 @@ vi.mock('../../../views/TimelineView', () => ({
 import { RealtimeEventBridge } from '../../../plugin/realtime/RealtimeEventBridge';
 import type { RealtimeEventBridgeDeps } from '../../../plugin/realtime/RealtimeEventBridge';
 import type { TFile } from 'obsidian';
+import { ArchiveTagOutboundService } from '../../../plugin/sync/ArchiveTagOutboundService';
 
 // ─── Helpers ─────────────────────────────────────────────
 
@@ -542,9 +543,9 @@ describe('RealtimeEventBridge — archive_tags_updated handling', () => {
     expect(processFrontMatterSpy).not.toHaveBeenCalled();
   });
 
-  // ── Test 8: addSuppression is called before writing (prevent re-trigger) ──
+  // ── Test 8: the inbound write is marked before writing, the baseline primed after ──
 
-  it('calls archiveTagOutboundService.addSuppression before writing frontmatter', async () => {
+  it('marks the inbound write before writing frontmatter and primes the snapshot after', async () => {
     const file = makeFile('Social Archives/post.md');
     const addSuppressionCallOrder: string[] = [];
 
@@ -558,8 +559,11 @@ describe('RealtimeEventBridge — archive_tags_updated handling', () => {
 
     const archiveTagOutboundService = {
       isSuppressed: vi.fn().mockReturnValue(false),
-      addSuppression: vi.fn().mockImplementation(() => {
-        addSuppressionCallOrder.push('addSuppression');
+      markInboundWrite: vi.fn().mockImplementation(() => {
+        addSuppressionCallOrder.push('markInboundWrite');
+      }),
+      primeSnapshot: vi.fn().mockImplementation(() => {
+        addSuppressionCallOrder.push('primeSnapshot');
       }),
     };
 
@@ -590,11 +594,8 @@ describe('RealtimeEventBridge — archive_tags_updated handling', () => {
       },
     });
 
-    // addSuppression must be called BEFORE processFrontMatter
-    const suppressionIdx = addSuppressionCallOrder.indexOf('addSuppression');
-    const fmIdx = addSuppressionCallOrder.indexOf('processFrontMatter');
-    expect(suppressionIdx).toBeGreaterThanOrEqual(0);
-    expect(fmIdx).toBeGreaterThan(suppressionIdx);
+    expect(addSuppressionCallOrder).toEqual(['markInboundWrite', 'processFrontMatter', 'primeSnapshot']);
+    expect(archiveTagOutboundService.primeSnapshot).toHaveBeenCalledWith(file.path, ['tag-1']);
   });
 });
 
@@ -630,5 +631,118 @@ describe('RealtimeEventBridge — transcript_variants_updated', () => {
     bridge.setup();
 
     await expect(events.trigger('ws:transcript_variants_updated', { data: { archiveId: 'a1' } })).resolves.toBeUndefined();
+  });
+
+});
+
+// ── Changes from another device in quick succession (an MCP agent's burst) ──
+
+describe('RealtimeEventBridge — archive tags from other devices', () => {
+
+  describe('with the real outbound service', () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    function wire() {
+      const file = { path: 'Social Archives/post.md', extension: 'md', stat: { mtime: 0 } } as unknown as TFile;
+      const fm: Record<string, unknown> = { sourceArchiveId: 'archive-1', archiveTags: ['old'] };
+      const changed = new Set<(file: TFile) => void>();
+      const app = {
+        workspace: { getLeavesOfType: vi.fn().mockReturnValue([]) },
+        vault: { getMarkdownFiles: vi.fn().mockReturnValue([]) },
+        metadataCache: {
+          resolved: true,
+          on: vi.fn((name: string, cb: (file: TFile) => void) => {
+            if (name === 'changed') changed.add(cb);
+            return { name, cb };
+          }),
+          offref: vi.fn(),
+          getFileCache: vi.fn(() => ({ frontmatter: fm })),
+        },
+        fileManager: {
+          // Writes, then Obsidian re-indexes the note.
+          processFrontMatter: vi.fn(async (_file: TFile, updater: (fm: Record<string, unknown>) => void) => {
+            updater(fm);
+            for (const cb of changed) cb(file);
+          }),
+        },
+      };
+      const server = {
+        upsertTags: vi.fn().mockResolvedValue({}),
+        upsertArchiveTags: vi.fn().mockResolvedValue({}),
+        deleteArchiveTags: vi.fn().mockResolvedValue({}),
+      };
+      const settings = () => ({ enableMobileAnnotationSync: true, syncClientId: 'my-client-id' } as any);
+      const lookup = { findBySourceArchiveId: vi.fn().mockReturnValue(file), findByOriginalUrl: vi.fn().mockReturnValue([]) };
+      const outbound = new ArchiveTagOutboundService(app as any, server as any, lookup as any, settings);
+      outbound.start();
+      outbound.primeSnapshot(file.path, ['old']); // in sync with the server
+
+      const events = makeEvents();
+      new RealtimeEventBridge(makeDeps({
+        events: events as any,
+        app: app as any,
+        archiveLookupService: lookup as any,
+        archiveTagOutboundService: outbound,
+        settings,
+      })).setup();
+      const serverSays = (tags: string[]) => events.trigger('ws:archive_tags_updated', {
+        type: 'archive_tags_updated',
+        data: { archiveId: 'archive-1', tags, updatedAt: new Date().toISOString(), timestamp: Date.now() },
+      });
+      const userEdits = (tags: string[]) => {
+        fm.archiveTags = tags;
+        for (const cb of changed) cb(file);
+      };
+      return { fm, server, serverSays, userEdits };
+    }
+
+    it('applies a second change 2 s after the first, and a later edit pushes only itself', async () => {
+      const { fm, server, serverSays, userEdits } = wire();
+
+      await serverSays(['old', 'A']);
+      await vi.advanceTimersByTimeAsync(2_000);
+      await serverSays(['old']); // the agent took A off again
+
+      expect(fm.archiveTags).toEqual(['old']);
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(server.upsertArchiveTags).not.toHaveBeenCalled();
+
+      userEdits(['old', 'B']);
+      await vi.advanceTimersByTimeAsync(5_000);
+
+      // Only B goes up: A, removed elsewhere, is not put back.
+      expect(server.upsertTags).toHaveBeenCalledTimes(1);
+      expect(server.upsertTags.mock.calls[0]![0].map((tag: { name: string }) => tag.name)).toEqual(['B']);
+      expect(server.upsertArchiveTags).toHaveBeenCalledTimes(1);
+      expect(server.deleteArchiveTags).not.toHaveBeenCalled();
+    });
+
+    it('still ignores an echo of its own push that came without a client id', async () => {
+      const { fm, server, serverSays, userEdits } = wire();
+
+      userEdits(['old', 'B']);
+      await vi.advanceTimersByTimeAsync(3_000); // debounce fired, push landed
+      expect(server.upsertArchiveTags).toHaveBeenCalledTimes(1);
+
+      await serverSays(['old']); // a stale state from before the push
+      expect(fm.archiveTags).toEqual(['old', 'B']);
+    });
+  });
+
+  it('catches up on tags 4 s after a reconnect', async () => {
+    const catchUpArchiveTags = vi.fn().mockResolvedValue(undefined);
+    const scheduled: Array<[() => void, number]> = [];
+    const events = makeEvents();
+    new RealtimeEventBridge(makeDeps({
+      events: events as any,
+      catchUpArchiveTags,
+      schedule: vi.fn((cb: () => void, delay: number) => { scheduled.push([cb, delay]); }) as any,
+    })).setup();
+
+    await events.trigger('ws:connected', undefined);
+    expect(catchUpArchiveTags).not.toHaveBeenCalled();
+    for (const [cb, delay] of scheduled) if (delay === 4000) cb();
+    expect(catchUpArchiveTags).toHaveBeenCalledTimes(1);
   });
 });

@@ -93,6 +93,17 @@ describe('BYOK chat + research saved to a note and read back', () => {
     expect(payload[1]?.content).toContain('### kept inside the fence');
   });
 
+  it('round-trips an AI agent\'s note as the agent\'s, with its name', () => {
+    const agent = meta({ id: 'agent-summary-20261221T070000Z', cli: 'agent', type: 'summary', model: 'Muse', generatedAt: '2026-12-21T07:00:00.000Z' });
+    const note = appendAIComment('# Post\n\nBody.', agent, 'Five stops in one night.');
+    expect(note).toContain('### 🤖 AI agent · ');
+
+    const { comments, commentTexts } = parseAIComments(note);
+    const [payload] = buildAICommentPayload(comments, commentTexts);
+    expect(payload?.meta).toMatchObject({ id: agent.id, cli: 'agent', type: 'summary', model: 'Muse' });
+    expect(payload?.content).toBe('Five stops in one night.');
+  });
+
   it('keeps a chat whose answer prints a comment header inside a code fence in one piece', () => {
     const fencedForgery: ByokMessage[] = [
       { role: 'user', content: 'What does a saved comment header look like?' },

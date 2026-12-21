@@ -240,6 +240,11 @@ export interface RealtimeEventBridgeDeps {
   createProfileNote: (message: WsProfileMetadataMessage) => Promise<void>;
   applyAuthorProfileUpdate?: (profile: UserAuthorProfile) => Promise<void>;
   syncAuthorProfiles?: () => Promise<void>;
+  /**
+   * Tag definitions and archive-tag mappings changed elsewhere while the socket
+   * was down (the live events for them were missed). Throttled by the caller.
+   */
+  catchUpArchiveTags?: () => Promise<void>;
   refreshBillingUsage?: () => Promise<boolean>;
   /**
    * Fetch the latest active billing-events list from the server.
@@ -799,6 +804,14 @@ export class RealtimeEventBridge {
             console.debug('[Social Archiver] Link relation pull-sync on WS reconnect failed:', error);
           });
         }, 3500);
+
+        // Tags added or removed on other devices while offline (a laptop that slept
+        // keeps its window open, so the startup pass never runs again).
+        this.deps.schedule(() => {
+          void this.deps.catchUpArchiveTags?.().catch((error) => {
+            console.debug('[Social Archiver] Archive tag catch-up on WS reconnect failed:', error);
+          });
+        }, 4000);
 
         // Sync subscription pending posts missed while offline
         this.deps.schedule(() => {
@@ -1378,7 +1391,12 @@ export class RealtimeEventBridge {
           return;
         }
 
-        // Also skip if ArchiveTagOutboundService has a live suppression for this archive
+        // Also skip an echo of this device's own push that came without our client id.
+        // Only our own pushes open this window, never an inbound write: a second change
+        // from another device within 10 s must still land (MCP agents edit in bursts).
+        // ponytail: another device's change inside our push window is still skipped; the
+        // note lags until the next catch-up (reconnect/startup), and nothing is pushed back
+        // because the outbound diff starts from what we pushed.
         if (this.deps.archiveTagOutboundService?.isSuppressed(archiveId)) {
           console.debug('[Social Archiver] Skipping suppressed archive_tags_updated for:', archiveId);
           return;
@@ -1394,7 +1412,7 @@ export class RealtimeEventBridge {
         }
 
         // Suppress outbound re-sync for this inbound write (prevents loop)
-        this.deps.archiveTagOutboundService?.addSuppression(archiveId);
+        this.deps.archiveTagOutboundService?.markInboundWrite(archiveId);
 
         // REPLACEMENT semantics: set archiveTags to the server's canonical tag list.
         // Native Obsidian tags are only touched when the user enables mirroring.
@@ -1420,6 +1438,10 @@ export class RealtimeEventBridge {
               }
             });
           });
+
+          // The server now holds these: a later edit of this note diffs against them,
+          // not against the tags the note had when the session started.
+          this.deps.archiveTagOutboundService?.primeSnapshot(file.path, readFrontmatterTags(serverTags));
 
           console.debug('[Social Archiver] archiveTags replaced for:', file.path, { serverTags });
         } catch (err) {

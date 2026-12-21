@@ -57,6 +57,9 @@ export class ArchiveTagOutboundService {
   /** archiveId → timestamp of last outbound sync (for echo suppression) */
   private readonly suppressionMap = new Map<string, number>();
 
+  /** archiveId → when an inbound sync last wrote the server's tags into the note. */
+  private readonly inboundWriteMap = new Map<string, number>();
+
   /**
    * Cache: tag name → server-assigned tag ID.
    * Populated lazily from upsertTags responses so repeated syncs reuse existing IDs.
@@ -157,6 +160,19 @@ export class ArchiveTagOutboundService {
   }
 
   /**
+   * Mark an archive whose note an inbound sync (WS event, backfill) is about to
+   * write, so the MetadataCache change that write causes is not pushed back.
+   *
+   * Kept apart from addSuppression on purpose: that window also makes the WS
+   * listener ignore events (echoes of this device's own push). An inbound write
+   * must not hide the next change another device makes within 10 s, or the note
+   * keeps the older tags and a later edit pushes them back.
+   */
+  markInboundWrite(archiveId: string): void {
+    this.inboundWriteMap.set(archiveId, Date.now());
+  }
+
+  /**
    * Seed the last-known tag snapshot for a file written by an inbound sync.
    *
    * Snapshots start empty, so without this the first metadata change after an
@@ -170,13 +186,7 @@ export class ArchiveTagOutboundService {
    * Check whether the archiveId is currently within the suppression window.
    */
   isSuppressed(archiveId: string): boolean {
-    const ts = this.suppressionMap.get(archiveId);
-    if (ts === undefined) return false;
-    if (Date.now() - ts > SUPPRESSION_TTL_MS) {
-      this.suppressionMap.delete(archiveId);
-      return false;
-    }
-    return true;
+    return isWithinWindow(this.suppressionMap, archiveId);
   }
 
   // --------------------------------------------------------------------------
@@ -229,8 +239,8 @@ export class ArchiveTagOutboundService {
     const archiveId: unknown = fm.sourceArchiveId;
     if (typeof archiveId !== 'string' || !archiveId) return;
 
-    // Skip if this archiveId is currently suppressed (inbound write or just sent)
-    if (this.isSuppressed(archiveId)) return;
+    // Skip if this archiveId was just sent, or just written from the server.
+    if (this.isSuppressed(archiveId) || isWithinWindow(this.inboundWriteMap, archiveId)) return;
 
     // A YAML scalar (`archiveTags: work`) is an inline list, not "no tags".
     const currentTags = readFrontmatterTags(fm.archiveTags);
@@ -521,6 +531,17 @@ function isPermanentRejection(err: unknown): boolean {
 }
 
 /** Returns true if two string arrays have the same elements in the same order. */
+/** Whether `key` was stamped within SUPPRESSION_TTL_MS; an expired stamp is dropped. */
+function isWithinWindow(stamps: Map<string, number>, key: string): boolean {
+  const ts = stamps.get(key);
+  if (ts === undefined) return false;
+  if (Date.now() - ts > SUPPRESSION_TTL_MS) {
+    stamps.delete(key);
+    return false;
+  }
+  return true;
+}
+
 function arraysEqual(a: string[], b: string[]): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) {

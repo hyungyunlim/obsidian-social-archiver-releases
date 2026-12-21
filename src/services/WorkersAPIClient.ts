@@ -214,8 +214,8 @@ export interface UpdateSyncClientRequest {
 
 /** What an executor runs a job on: a local CLI, or the executor's own BYOK provider key. */
 export type AICommentProviderId = 'claude' | 'gemini' | 'codex' | ByokStoredProviderId;
-/** Where a stored comment came from: an executor's CLI or BYOK key, the desktop app's on-device model, or Cloud AI. */
-export type AICommentSourceId = AICommentProviderId | 'apple' | 'workers-ai';
+/** Where a stored comment came from: an executor's CLI or BYOK key, the desktop app's on-device model, Cloud AI, or an AI agent (MCP). */
+export type AICommentSourceId = AICommentProviderId | 'apple' | 'workers-ai' | 'agent';
 export type AICommentJobStatus =
   | 'queued'
   | 'dispatched'

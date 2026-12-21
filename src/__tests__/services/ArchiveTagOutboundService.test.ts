@@ -327,6 +327,24 @@ describe('ArchiveTagOutboundService', () => {
       expect(apiClient.upsertArchiveTags).not.toHaveBeenCalled();
     });
 
+    it('markInboundWrite skips pushing that write back, without hiding inbound events', async () => {
+      const file = makeFile('Social Archives/post.md');
+      const fmByPath = new Map<string, Record<string, unknown>>();
+      fmByPath.set(file.path, { sourceArchiveId: 'archive-123', archiveTags: ['from-server'] });
+      const app = makeApp({ fmByPath });
+      const apiClient = makeApiClient();
+      const service = new ArchiveTagOutboundService(app as any, apiClient as any, makeArchiveLookup() as any, makeSettings());
+      service.start();
+
+      service.markInboundWrite('archive-123');
+      app._trigger(file);
+      await vi.runAllTimersAsync();
+
+      expect(apiClient.upsertTags).not.toHaveBeenCalled();
+      // The WS listener checks isSuppressed: an inbound write must not open it.
+      expect(service.isSuppressed('archive-123')).toBe(false);
+    });
+
     it('isSuppressed returns false after TTL expires', async () => {
       const service = new ArchiveTagOutboundService(
         makeApp() as any,

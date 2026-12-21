@@ -190,6 +190,8 @@ const FOREGROUND_SYNC_CATCH_UP_DEBOUNCE_MS = 750;
 const FOREGROUND_SYNC_CATCH_UP_USER_BUSY_RETRY_MS = 10_000;
 const FOREGROUND_SYNC_CATCH_UP_MEDIA_MAX_DEFER_MS = 30 * 60 * 1000;
 const FOREGROUND_SYNC_CATCH_UP_MIN_INTERVAL_MS = 30_000;
+/** Least time between archive-tag catch-ups after WebSocket reconnects. */
+const ARCHIVE_TAG_CATCH_UP_GAP_MS = 5 * 60 * 1000;
 const ARCHIVE_LIBRARY_SYNC_MEDIA_RETRY_MS = 10_000;
 const ARCHIVE_STATE_RECONCILE_BACKFILL_VERSION = 6;
 /**
@@ -385,6 +387,8 @@ export default class SocialArchiverPlugin extends Plugin {
   public linkRelationSyncService?: LinkRelationSyncService; // Managed `## Linked archives` section sync
   public annotationOutboundService?: AnnotationOutboundService; // Outbound comment → server sync
   private archiveTagOutboundService?: ArchiveTagOutboundService; // Outbound archiveTags → server sync
+  /** When the archive-tag catch-up last started (0: not yet this session). */
+  private archiveTagCatchUpAt = 0;
   private authorProfileOutboundService?: AuthorProfileOutboundService; // Outbound author note profile edits → server sync
   private archiveStateSyncService?: ArchiveStateSyncService; // Inbound isBookmarked → fm.archive sync
   private archiveStateOutboundService?: ArchiveStateOutboundService; // Outbound fm.archive → server isBookmarked sync
@@ -923,6 +927,33 @@ export default class SocialArchiverPlugin extends Plugin {
    * while Obsidian was closed never reached the note. Additive for active
    * mappings; per-archive removals apply via server tombstones (feedback #131).
    */
+  /**
+   * Tag definitions (merged into local ones with colors), the outbound name→id
+   * cache, then the archive-tag mappings: definitions first, the backfill
+   * resolves mapping tag ids through them.
+   */
+  private async catchUpArchiveTags(): Promise<void> {
+    const apiClient = this.apiClient;
+    if (!apiClient) return;
+    this.archiveTagCatchUpAt = Date.now();
+    await this.tagStore.pullTagDefinitionsFromServer(apiClient);
+    const defs = this.tagStore.getTagDefinitions();
+    this.archiveTagOutboundService?.rebuildTagCache(defs.map(d => ({ id: d.id, name: d.name })));
+    await this.reconcileArchiveTagsFromServer();
+  }
+
+  /**
+   * After a WebSocket reconnect. Never before the startup pass (it covers the
+   * first connect) and at most every 5 minutes: one full mappings GET each.
+   * ponytail: a fixed 5-minute gap; a persisted delta cursor if reconnects get frequent.
+   */
+  private catchUpArchiveTagsAfterReconnect(): Promise<void> {
+    if (!this.archiveTagCatchUpAt || Date.now() - this.archiveTagCatchUpAt < ARCHIVE_TAG_CATCH_UP_GAP_MS) {
+      return Promise.resolve();
+    }
+    return this.catchUpArchiveTags();
+  }
+
   async reconcileArchiveTagsFromServer(): Promise<void> {
     const archiveLookup = this.archiveLookupService;
     if (!this.apiClient || !archiveLookup) return;
@@ -3089,6 +3120,7 @@ export default class SocialArchiverPlugin extends Plugin {
           createProfileNote: (msg) => this.createProfileNote(msg),
           applyAuthorProfileUpdate: (profile) => this.authorProfileSyncService?.applyInboundProfile(profile) ?? Promise.resolve(),
           syncAuthorProfiles: () => this.authorProfileSyncService?.syncAllFromServer() ?? Promise.resolve(),
+          catchUpArchiveTags: () => this.catchUpArchiveTagsAfterReconnect(),
           refreshBillingUsage: () => refreshUserBillingUsage(this, { notify: true }),
           refreshBillingEvents: async () => {
             if (!this.apiClient) return [];
@@ -3155,19 +3187,11 @@ export default class SocialArchiverPlugin extends Plugin {
         // Start low-frequency recovery polling for missed pending posts
         this.subscriptionSyncService?.startRecoveryPolling();
 
-        // Pull tag definitions from server (merge into local tagDefinitions with colors)
-        const apiClient = this.apiClient;
-        if (apiClient) {
+        // Pull tag definitions, then the archive-tag mappings, from the server.
+        if (this.apiClient) {
           this.scheduleTrackedTimeout(() => {
-            void this.tagStore.pullTagDefinitionsFromServer(apiClient).then(() => {
-              // Rebuild outbound cache with latest definitions (includes server IDs)
-              const defs = this.tagStore.getTagDefinitions();
-              this.archiveTagOutboundService?.rebuildTagCache(
-                defs.map(d => ({ id: d.id, name: d.name }))
-              );
-
-              // Definitions first — the backfill resolves mapping tag IDs through them.
-              return this.reconcileArchiveTagsFromServer();
+            void this.catchUpArchiveTags().catch((error) => {
+              console.debug('[Social Archiver] Archive tag catch-up at startup failed:', error);
             });
           }, 4000);
         }

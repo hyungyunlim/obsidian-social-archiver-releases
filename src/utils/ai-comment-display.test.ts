@@ -29,6 +29,13 @@ describe('formatAIModelLabel', () => {
   });
 });
 
+describe('getAICommentDisplay for an AI agent\'s note', () => {
+  it('labels it AI agent with the agent\'s name as is, never Cloud AI', () => {
+    const display = getAICommentDisplay({ id: 'agent-summary-20261221T070000Z', cli: 'agent', model: 'Claude Desktop' });
+    expect(display).toEqual({ icon: '🤖', providerLabel: 'AI agent', modelLabel: 'Claude Desktop', headerLabel: 'AI agent' });
+  });
+});
+
 describe('getAICommentDisplay model preference', () => {
   it('prefers the executed model over the requested alias', () => {
     const display = getAICommentDisplay({

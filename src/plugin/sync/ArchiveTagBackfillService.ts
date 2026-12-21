@@ -226,7 +226,7 @@ export class ArchiveTagBackfillService {
 
     // Our own write triggers MetadataCache.changed; without this the outbound
     // service would push the whole merged set straight back to the server.
-    outbound?.addSuppression(archiveId);
+    outbound?.markInboundWrite(archiveId);
 
     let mergedTags: string[] = [];
     const removeLower = new Set(removeTags.map(tag => tag.toLowerCase()));

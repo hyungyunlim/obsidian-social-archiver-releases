@@ -26,6 +26,18 @@ export interface ReleaseNote {
  * Minor patches (e.g., 2.3.1, 2.3.2) without entries are silently skipped.
  */
 export const RELEASE_NOTES: Record<string, ReleaseNote> = {
+  '4.16.0': {
+    title: 'Notes from AI agents, and tag changes from other devices that stick',
+    date: '2026-12-21',
+    notes: `## New
+
+- **Notes from AI agents.** An AI agent you connected to Social Archiver (for example Claude or Muse) can now save a summary or key points on a post. The plugin shows it with your other AI comments as **🤖 AI agent · (the agent's name)** and keeps that label when it rewrites the note.
+
+## Fixed
+
+- **Tag changes made elsewhere are no longer undone.** When another device or an AI agent changed a post's tags twice within a few seconds (for example added a tag, then removed it), the plugin missed the second change, and your next edit of that note could put the old tags back on the server. Both changes now reach the note, and your later edits send only what you changed.
+- **Tags catch up after sleep.** If Obsidian stayed open while your computer slept or went offline, tags changed on other devices meanwhile only arrived after a restart. They now catch up a few seconds after the connection comes back.`,
+  },
   '4.15.1': {
     title: 'AI comments stay in the language you picked',
     date: '2026-12-21',
