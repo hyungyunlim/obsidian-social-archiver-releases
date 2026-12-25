@@ -29,6 +29,7 @@ import { formatNumber, formatNumberWithCommas } from '@/utils/formatNumber';
 import { MarkdownRenderer, Component } from 'obsidian';
 import { isGenericSubscriptionSupported as checkSubscriptionSupported } from '@/constants/rssPlatforms';
 import { BrunchLocalService } from '@/services/BrunchLocalService';
+import { t } from '@/i18n';
 
 // ============================================================================
 // Props
@@ -47,6 +48,8 @@ interface AuthorProfileHeaderProps {
   onGoBack?: () => void;
   onOpenNote?: (author: AuthorCatalogEntry) => void;
   onCreateNote?: (author: AuthorCatalogEntry) => void;
+  /** Put this author's posts in a collection named after them. */
+  onOpenCollectionMenu?: (name: string, position: { x: number; y: number }) => void;
   isAuthenticated?: () => boolean;
   onAuthRequired?: () => void;
 }
@@ -64,6 +67,7 @@ let {
   onGoBack,
   onOpenNote,
   onCreateNote,
+  onOpenCollectionMenu,
   isAuthenticated = () => true,
   onAuthRequired,
 }: AuthorProfileHeaderProps = $props();
@@ -857,6 +861,23 @@ function renderNoteContent(node: HTMLElement, body: string) {
               <polyline points="14,2 14,8 20,8"/>
               <line x1="12" y1="18" x2="12" y2="12"/>
               <line x1="9" y1="15" x2="15" y2="15"/>
+            </svg>
+          </button>
+        {/if}
+        {#if onOpenCollectionMenu}
+          <button
+            class="note-btn clickable-icon"
+            onclick={(event) => {
+              const rect = event.currentTarget.getBoundingClientRect();
+              onOpenCollectionMenu?.((isWebtoon && author.webtoonInfo?.titleName) || displayName, { x: rect.left, y: rect.bottom });
+            }}
+            aria-haspopup="menu"
+            aria-label={t('col.action.fromAuthor')}
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 10v6"/>
+              <path d="M9 13h6"/>
+              <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>
             </svg>
           </button>
         {/if}

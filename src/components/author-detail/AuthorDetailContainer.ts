@@ -407,6 +407,7 @@ export class AuthorDetailContainer {
 
     if (!this.currentAuthor) return;
 
+    void this.plugin.collectionUi.refreshAuthorProfiles();
     this.headerComponent = mount(AuthorProfileHeader, {
       target: this.headerTarget,
       props: this.buildProfileHeaderProps(),
@@ -479,6 +480,12 @@ export class AuthorDetailContainer {
       onEditSubscription: this.props.onEditSubscription,
       onOpenNote: this.props.onOpenNote,
       onCreateNote: this.props.onCreateNote,
+      // Every loaded post of the author: the filters and search only narrow the feed.
+      onOpenCollectionMenu: (name: string, position: { x: number; y: number }) => {
+        if (this.currentAuthor) {
+          this.plugin.collectionUi.openAuthorMenu(this.currentAuthor, name, () => this.posts, position);
+        }
+      },
       isAuthenticated: this.props.isAuthenticated,
       onAuthRequired: this.props.onAuthRequired,
     };

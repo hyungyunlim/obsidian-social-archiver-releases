@@ -26,6 +26,15 @@ export interface ReleaseNote {
  * Minor patches (e.g., 2.3.1, 2.3.2) without entries are silently skipped.
  */
 export const RELEASE_NOTES: Record<string, ReleaseNote> = {
+  '4.17.0': {
+    title: 'A collection for an author, filled automatically',
+    date: '2026-12-25',
+    notes: `## New
+
+- **Make a collection from an author's page.** The folder button at the top of an author's page now makes a collection named after the author and puts the posts you have in it. Pick **Make "(name)" and add new posts too**, and posts you save from that author later go in by themselves, whichever app you save them with. Pick **Make "(name)" from the posts I have now** to add nothing later, or **Choose another collection…** to use one you already have.
+- **Go to the collection, or stop.** Once an author fills a collection, the same button shows **Open "(name)"** and **Stop adding new posts**. Stopping keeps the collection and everything in it.
+- If you already have a collection with the author's name, that one is used. If you linked several accounts of the same person, new posts from all of them go in. Notes that exist only in your vault can't go into a collection.`,
+  },
   '4.16.0': {
     title: 'Notes from AI agents, and tag changes from other devices that stick',
     date: '2026-12-21',

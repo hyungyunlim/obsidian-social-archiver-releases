@@ -3454,6 +3454,10 @@ export default class SocialArchiverPlugin extends Plugin {
         openCollection: (collectionId) => {
           void this.openCollectionInTimeline(collectionId);
         },
+        authorProfiles: {
+          load: async () => (await this.workersApiClient.getUserAuthorProfiles()).profiles,
+          save: (profiles) => this.workersApiClient.upsertUserAuthorProfiles(profiles, this.settings.syncClientId),
+        },
         createBase: (collectionId) => this.createCollectionBase(collectionId),
       });
       this.collectionPropertyMirror = new CollectionPropertyMirror({

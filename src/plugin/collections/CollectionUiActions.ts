@@ -5,7 +5,7 @@ import { shareIdFromUrl } from '../../utils/shareUrl';
 import type { CollectionStore } from '../../services/collections/CollectionStore';
 import type { CollectionService, OnlineFailure } from '../../services/collections/CollectionService';
 import type { CollectionDisplayMode, CollectionSummary, LocalCollection } from '../../types/collections';
-import { canContribute, canEditDetails, canManage } from '../../types/collections';
+import { COLLECTION_LIMITS, canContribute, canEditDetails, canManage } from '../../types/collections';
 import { CollectionPickerModal } from '../../components/timeline/collections/CollectionPickerModal';
 import { CollectionSwitcherModal, type SwitcherChoice } from '../../components/timeline/collections/CollectionSwitcherModal';
 import { CollectionEditModal, type CollectionEditError } from '../../components/timeline/collections/CollectionEditModal';
@@ -13,6 +13,8 @@ import { CollectionShareSettingsModal } from '../../components/timeline/collecti
 import { CollectionMembersModal } from '../../components/timeline/collections/CollectionMembersModal';
 import { PostShareSettingsModal } from '../../components/timeline/collections/PostShareSettingsModal';
 import { computeMembership } from '../../components/timeline/collections/collectionPickerModel';
+import type { AuthorProfileUpsertInput, UserAuthorProfile } from '../../types/author-profile';
+import { authorCollectionPayloads, authorProfileRows, type CollectableAuthor } from './authorCollectionLink';
 
 /**
  * Every collection action the UI offers, in one place (prd-collections-obsidian-plugin §4.2):
@@ -31,6 +33,11 @@ export interface CollectionUiDeps {
   /** The share page's first view, from the timeline's current view. */
   currentDisplayMode: () => CollectionDisplayMode;
   openCollection: (collectionId: string) => void;
+  /** The stored author profiles: they hold which collection an author's new posts go into. */
+  authorProfiles: {
+    load: () => Promise<UserAuthorProfile[]>;
+    save: (profiles: AuthorProfileUpsertInput[]) => Promise<unknown>;
+  };
   /** Phase 3: "Create base from collection"; absent = not offered. */
   createBase?: (collectionId: string) => Promise<void>;
 }
@@ -41,7 +48,13 @@ export interface CollectablePost {
   isLocalOnly?: boolean;
 }
 
+/** The author page re-reads the profiles at most this often. */
+const AUTHOR_PROFILES_TTL_MS = 120_000;
+
 export class CollectionUiActions {
+  private authorProfiles: UserAuthorProfile[] = [];
+  private authorProfilesAt = 0;
+
   constructor(private readonly deps: CollectionUiDeps) {}
 
   // ---------------------------------------------------------------------------
@@ -51,12 +64,115 @@ export class CollectionUiActions {
   /** Picker for one or more posts. Local-only notes are skipped with a hint. */
   openPickerForPosts(posts: readonly CollectablePost[], onApplied?: () => void): void {
     if (!this.requireSignIn()) return;
+    const archiveIds = this.collectableIds(posts);
+    if (archiveIds) this.openPickerForArchives(archiveIds, onApplied);
+  }
+
+  /** The archives behind these posts; null (with a hint) when none is on the server. */
+  private collectableIds(posts: readonly CollectablePost[]): string[] | null {
     const archiveIds = [...new Set(posts.map((post) => post.sourceArchiveId).filter((id): id is string => Boolean(id)))];
-    if (archiveIds.length === 0) {
-      new Notice(posts.some((post) => post.isLocalOnly) ? t('col.localOnly') : t('col.notArchive'));
+    if (archiveIds.length > 0) return archiveIds;
+    new Notice(posts.some((post) => post.isLocalOnly) ? t('col.localOnly') : t('col.notArchive'));
+    return null;
+  }
+
+  // ---------------------------------------------------------------------------
+  // An author's collection
+  // ---------------------------------------------------------------------------
+
+  /** Read ahead when an author page opens, so its collection menu opens at once. */
+  async refreshAuthorProfiles(): Promise<void> {
+    if (!this.deps.isSignedIn() || Date.now() - this.authorProfilesAt < AUTHOR_PROFILES_TTL_MS) return;
+    this.authorProfilesAt = Date.now();
+    try {
+      this.authorProfiles = await this.deps.authorProfiles.load();
+    } catch (error) {
+      this.authorProfilesAt = 0;
+      console.warn('[Social Archiver] Could not read the author profiles:', error);
+    }
+  }
+
+  /**
+   * The author page's collection button. Not linked: make a collection under
+   * the author's name, with or without the posts archived later. Linked: go to
+   * it, or end the link. `posts` is read when a row is chosen: the page may
+   * still be loading them when the menu opens.
+   */
+  openAuthorMenu(author: CollectableAuthor, name: string, posts: () => readonly CollectablePost[], position: { x: number; y: number }): void {
+    if (!this.requireSignIn()) return;
+    const linkedIds = authorProfileRows(this.authorProfiles, author).map((row) => row.autoCollectionId);
+    const linked = this.deps.store.getCollections().find((collection) => linkedIds.includes(collection.id));
+    const menu = new Menu();
+    const add = (title: string, icon: string, run: () => void): void => {
+      menu.addItem((item) => item.setTitle(title).setIcon(icon).onClick(run));
+    };
+    if (linked) {
+      add(t('col.author.open', { name: linked.name }), 'folder-open', () => this.deps.openCollection(linked.id));
+      add(t('col.author.stop'), 'folder-x', () => void this.stopAuthorCollection(author));
+    } else {
+      // The user's own personas have no profile row to hold the link.
+      if (author.platform !== 'post') {
+        add(t('col.author.auto', { name }), 'folder-sync', () => void this.makeAuthorCollection(author, name, posts(), true));
+      }
+      add(t('col.author.once', { name }), 'folder-plus', () => void this.makeAuthorCollection(author, name, posts(), false));
+      add(t('col.author.pick'), 'folder-search', () => this.openPickerForPosts(posts()));
+    }
+    menu.showAtPosition(position);
+  }
+
+  /** Uses my collection of that name when there is one. */
+  private async makeAuthorCollection(author: CollectableAuthor, name: string, posts: readonly CollectablePost[], auto: boolean): Promise<void> {
+    // An author with nothing saved yet can still be linked.
+    const archiveIds = auto && posts.length === 0 ? [] : this.collectableIds(posts);
+    if (!archiveIds) return;
+    // The cut must not leave half an emoji at the end.
+    const made = this.deps.service.create(name.trim().slice(0, COLLECTION_LIMITS.nameMaxLength).replace(/[\uD800-\uDBFF]$/, ''));
+    if (!made.ok) {
+      new Notice(made.reason === 'limit' ? t('col.limitReached') : t('col.failed'));
       return;
     }
-    this.openPickerForArchives(archiveIds, onApplied);
+    const { id, name: collectionName } = made.collection;
+    this.deps.service.applyMembership(archiveIds, [{ collectionId: id, include: true }]);
+    if (!auto) {
+      new Notice(t('col.toast.addedOne', { name: collectionName }));
+      return;
+    }
+    try {
+      const [serverId] = await this.deps.service.serverIdsFor([id]);
+      if (!serverId) throw new Error('The collection has not reached the server');
+      await this.saveAuthorCollection(author, serverId);
+      new Notice(t('col.author.madeAuto', { name: collectionName }));
+    } catch (error) {
+      console.error('[Social Archiver] Could not link the author to the collection:', error);
+      new Notice(t('col.author.autoFailed', { name: collectionName }));
+    }
+  }
+
+  private async stopAuthorCollection(author: CollectableAuthor): Promise<void> {
+    try {
+      await this.saveAuthorCollection(author, null);
+      new Notice(t('col.author.stopped'));
+    } catch (error) {
+      console.error('[Social Archiver] Could not unlink the author from the collection:', error);
+      new Notice(t('col.failed'));
+    }
+  }
+
+  private async saveAuthorCollection(author: CollectableAuthor, collectionId: string | null): Promise<void> {
+    // Read again first: an upsert of a row not loaded here would clear its overrides.
+    this.authorProfiles = await this.deps.authorProfiles.load();
+    const payloads = authorCollectionPayloads(authorProfileRows(this.authorProfiles, author), author, collectionId);
+    await this.deps.authorProfiles.save(payloads);
+    const written = new Set(payloads.map((payload) => payload.authorKey));
+    this.authorProfiles = [
+      ...this.authorProfiles.filter((row) => !written.has(row.authorKey)),
+      ...payloads.map((payload) => ({
+        updatedAt: new Date().toISOString(),
+        ...this.authorProfiles.find((row) => row.authorKey === payload.authorKey),
+        ...payload,
+        aliases: payload.aliases ?? [],
+      })),
+    ];
   }
 
   openPickerForArchives(archiveIds: readonly string[], onApplied?: () => void): void {

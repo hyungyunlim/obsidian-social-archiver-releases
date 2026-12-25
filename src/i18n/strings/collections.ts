@@ -104,6 +104,15 @@ export const collectionStrings = {
 
   // Actions
   'col.action.add': { en: 'Add to collection', ko: '컬렉션에 추가' },
+  'col.action.fromAuthor': { en: 'Make a collection', ko: '컬렉션으로 만들기' },
+  'col.author.auto': { en: 'Make "{name}" and add new posts too', ko: '"{name}" 만들고 새 글도 자동으로 담기' },
+  'col.author.once': { en: 'Make "{name}" from the posts I have now', ko: '"{name}" 만들고 지금 있는 글만 담기' },
+  'col.author.pick': { en: 'Choose another collection…', ko: '다른 컬렉션 고르기…' },
+  'col.author.open': { en: 'Open "{name}"', ko: '"{name}" 컬렉션 열기' },
+  'col.author.stop': { en: 'Stop adding new posts', ko: '새 글 자동 추가 끄기' },
+  'col.author.madeAuto': { en: 'Added to "{name}". New posts go in too', ko: '"{name}" 컬렉션에 담았습니다. 새 글도 자동으로 들어갑니다' },
+  'col.author.autoFailed': { en: '"{name}" is made, but it won’t add new posts by itself yet. Try again', ko: '"{name}" 컬렉션은 만들었지만 새 글 자동 추가를 켜지 못했습니다' },
+  'col.author.stopped': { en: 'New posts are no longer added', ko: '새 글 자동 추가를 껐습니다' },
   'col.action.remove': { en: 'Remove from collection', ko: '컬렉션에서 빼기' },
   'col.action.copyLink': { en: 'Copy link', ko: '링크 복사' },
   'col.action.shareSettings': { en: 'Share settings', ko: '공유 설정' },
