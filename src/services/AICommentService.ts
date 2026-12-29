@@ -306,7 +306,7 @@ export class AICommentService {
       const { command, args, stdinPrompt } = this.buildCommand(options.cli, cliResult.path, prompt, options);
 
       // 7. Execute command
-      const output = await this.executeCommand(command, args, options, options.timeoutMs ?? DEFAULT_TIMEOUT, stdinPrompt);
+      const output = await this.executeWithModelFallback(command, args, options, options.timeoutMs ?? DEFAULT_TIMEOUT, stdinPrompt);
 
       // 9. Parse result
       const processingTime = Date.now() - startTime;
@@ -720,6 +720,39 @@ export class AICommentService {
   // ============================================================================
   // Private Methods - Command Execution
   // ============================================================================
+
+  private async executeWithModelFallback(
+    command: string,
+    args: string[],
+    options: CliCommentOptions,
+    timeout: number,
+    stdinPrompt?: string,
+  ): Promise<string> {
+    try {
+      return await this.executeCommand(command, args, options, timeout, stdinPrompt);
+    } catch (refused) {
+      // Same rule as cli-runtime's DesktopAICliRunner.execute (#300): a model pinned in
+      // ~/.codex/config.toml that the ChatGPT account no longer has fails every run, so
+      // run once more without that file. Never when this run named a model itself.
+      if (
+        options.cli !== 'codex' ||
+        args.includes('-m') ||
+        !(refused instanceof AICommentError) ||
+        refused.code !== 'MODEL_NOT_FOUND' ||
+        !/not supported when using codex with a chatgpt account/i.test(refused.message)
+      ) {
+        throw refused;
+      }
+      console.warn('[AICommentService] Codex refused its configured model; retrying with the account default');
+      try {
+        const [exec = 'exec', ...rest] = args;
+        return await this.executeCommand(command, [exec, '--ignore-user-config', ...rest], options, timeout, stdinPrompt);
+      } catch (err) {
+        // UNKNOWN: a Codex too old for the flag. The refusal is the useful reason.
+        throw err instanceof AICommentError && err.code === 'UNKNOWN' ? refused : err;
+      }
+    }
+  }
 
   /**
    * Execute CLI command and return output

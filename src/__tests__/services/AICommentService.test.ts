@@ -27,6 +27,8 @@ type AICommentServiceInternals = AICommentService & {
   ): { command: string; args: string[]; stdinPrompt?: string };
   parseCodexJsonEvent(jsonLine: string, options: AICommentOptions): { text?: string; error?: string };
   parseError(stderr: string, exitCode: number | null, cli: AICli): { code: string; message: string };
+  executeCommand(command: string, args: string[], ...rest: unknown[]): Promise<string>;
+  executeWithModelFallback(command: string, args: string[], options: AICommentOptions, timeout: number): Promise<string>;
 };
 
 describe('AICommentService Types and Utilities', () => {
@@ -204,6 +206,39 @@ describe('AICommentService Types and Utilities', () => {
       const error = service.parseError(refused, 1, 'codex');
       expect(error.code).toBe('MODEL_NOT_FOUND');
       expect(error.message).toContain('not supported when using Codex with a ChatGPT account');
+    });
+
+    describe('when the ChatGPT account no longer has the configured model (feedback #300)', () => {
+      const options = { type: 'summary', cli: 'codex' } as AICommentOptions;
+      const refusal = "The 'gpt-6.3-astra' model is not supported when using Codex with a ChatGPT account.";
+      const setup = (...outcomes: (string | Error)[]) => {
+        const service = new AICommentService() as AICommentServiceInternals;
+        const run = vi.spyOn(service, 'executeCommand');
+        for (const o of outcomes) typeof o === 'string' ? run.mockResolvedValueOnce(o) : run.mockRejectedValueOnce(o);
+        return { service, run };
+      };
+      const fail = (message: string) =>
+        (new AICommentService() as AICommentServiceInternals).parseError(message, 1, 'codex') as unknown as Error;
+
+      it('runs once more without the user config', async () => {
+        const { service, run } = setup(fail(refusal), 'answer');
+        await expect(service.executeWithModelFallback('codex', ['exec', '--json', 'hi'], options, 1)).resolves.toBe('answer');
+        expect(run.mock.calls[1]?.[1]).toEqual(['exec', '--ignore-user-config', '--json', 'hi']);
+      });
+
+      it('does not replace a model this run asked for, or retry other failures', async () => {
+        const named = setup(fail(refusal));
+        await expect(named.service.executeWithModelFallback('codex', ['exec', '-m', 'x', 'hi'], options, 1)).rejects.toThrow(/not supported/);
+        const limited = setup(fail("You've hit your usage limit"));
+        await expect(limited.service.executeWithModelFallback('codex', ['exec', 'hi'], options, 1)).rejects.toThrow(/usage limit/);
+        expect(named.run).toHaveBeenCalledTimes(1);
+        expect(limited.run).toHaveBeenCalledTimes(1);
+      });
+
+      it('keeps the refusal when Codex is too old for the flag', async () => {
+        const { service } = setup(fail(refusal), fail("unexpected argument '--ignore-user-config' found"));
+        await expect(service.executeWithModelFallback('codex', ['exec', 'hi'], options, 1)).rejects.toThrow(/not supported/);
+      });
     });
 
     it('passes the selected model to Codex when requested', () => {

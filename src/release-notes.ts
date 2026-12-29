@@ -26,6 +26,14 @@ export interface ReleaseNote {
  * Minor patches (e.g., 2.3.1, 2.3.2) without entries are silently skipped.
  */
 export const RELEASE_NOTES: Record<string, ReleaseNote> = {
+  '4.17.1': {
+    title: 'Codex keeps working when OpenAI changes its models',
+    date: '2026-12-29',
+    notes: `## Fixed
+
+- **Codex summaries and translations no longer stop when your model is retired.** OpenAI sometimes changes which models a ChatGPT account can use with Codex. If the model set in your Codex settings was no longer available, every AI comment failed. The plugin now tries once more with a model your account can use. Your Codex settings file is not changed.
+- **Only when it is safe to do so.** The second try happens only when a ChatGPT account refuses the model and you did not pick a model for that request. A Codex set up with another provider is left as it is.`,
+  },
   '4.17.0': {
     title: 'A collection for an author, filled automatically',
     date: '2026-12-25',
