@@ -276,11 +276,12 @@ export function extractPostIdFromUrl(platform: Platform, url: string): string | 
         const v = parsed.searchParams.get('v');
         if (v) return v;
 
-        // /posts/{id} or /permalink/{id} or /videos/{id} or /reel/{id}
+        // /posts/{id} or /permalink/{id} or /videos/{id} or /reel/{id}, the id
+        // possibly behind a title slug: /posts/{title-slug}/{id}
         // `reel` matters for the already-archived lookup: FacebookDirectService
         // stores reels under the id in the URL, and without it every reel fell
         // through to `null` and the duplicate check never fired (feedback #120).
-        const postMatch = pathname.match(/\/(?:posts|permalink|videos|reel)\/(\d+)/);
+        const postMatch = pathname.match(/\/(?:posts|permalink|videos|reel)\/(?:[^/]+\/)?(\d+)/);
         if (postMatch) return postMatch[1] ?? null;
 
         // /{user}/posts/{id}

@@ -24,10 +24,12 @@ export const FacebookPostIdSchema = z
 	.min(1, { error: 'Post ID cannot be empty' });
 
 // Standard post URL: facebook.com/{username}/posts/{postId}
-// Supports both numeric IDs and newer pfbid format
+// Supports both numeric IDs and newer pfbid format. Facebook may put a title
+// slug before the id (/posts/{title-slug}/{postId}), percent-encoded when it is
+// not ASCII; video and group post URLs take one too.
 const facebookPostUrlSchema = z
 	.string()
-	.regex(/facebook\.com\/[^/]+\/posts\/((\d+)|(pfbid[a-zA-Z0-9]+))/i, {
+	.regex(/facebook\.com\/[^/]+\/posts\/(?:[^/?#]+\/)?((\d+)|(pfbid[a-zA-Z0-9]+))/i, {
 		error: 'Invalid Facebook post URL format',
 	});
 
@@ -49,7 +51,7 @@ const facebookPhotoUrlSchema = z
 const facebookWatchUrlSchema = z
 	.string()
 	.regex(
-		/(facebook\.com\/watch\/\?v=\d+|facebook\.com\/[^/]+\/videos\/\d+|fb\.watch\/[a-zA-Z0-9_-]+)/i,
+		/(facebook\.com\/watch\/\?v=\d+|facebook\.com\/[^/]+\/videos\/(?:[^/?#]+\/)?\d+|fb\.watch\/[a-zA-Z0-9_-]+)/i,
 		{
 			error: 'Invalid Facebook watch/video URL format',
 		}
@@ -76,7 +78,7 @@ const facebookStoryUrlSchema = z
 const facebookGroupUrlSchema = z
 	.string()
 	.regex(
-		/facebook\.com\/groups\/[^/]+\/(posts\/\d+|permalink\/\d+)/i,
+		/facebook\.com\/groups\/[^/]+\/(posts|permalink)\/(?:[^/?#]+\/)?\d+/i,
 		{
 			error: 'Invalid Facebook group post URL format',
 		}

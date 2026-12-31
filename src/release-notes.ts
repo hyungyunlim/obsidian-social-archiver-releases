@@ -26,6 +26,16 @@ export interface ReleaseNote {
  * Minor patches (e.g., 2.3.1, 2.3.2) without entries are silently skipped.
  */
 export const RELEASE_NOTES: Record<string, ReleaseNote> = {
+  '4.17.2': {
+    title: 'Facebook links with a title in them are recognized',
+    date: '2026-12-31',
+    notes: `## Fixed
+
+- **Facebook links that carry the post's title are recognized.** Facebook sometimes puts the first words of a post in its link, before the number (\`/posts/a-title/123456789/\`). The post composer and the command line did not see such a link as a Facebook post. Posts, group posts and videos all work now.
+
+> [!NOTE]
+> Links whose title is not in Latin letters, such as Korean or Japanese, are recognized too, but saving them also needs a server update that is not out yet.`,
+  },
   '4.17.1': {
     title: 'Codex keeps working when OpenAI changes its models',
     date: '2026-12-29',

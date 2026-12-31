@@ -169,6 +169,8 @@ describe('urlAnalysis', () => {
       it('should detect Facebook post URLs', () => {
         const testCases = [
           { url: 'https://facebook.com/user/posts/123456', expectedId: '123456' },
+          { url: 'https://facebook.com/user/posts/%EC%95%A4%ED%8A%B8-samuel/123456/', expectedId: '123456' },
+          { url: 'https://facebook.com/user/posts/2026-recap/123456/', expectedId: '123456' },
           { url: 'https://facebook.com/user/videos/789012', expectedId: null }, // videos don't have simple ID extraction
         ];
 

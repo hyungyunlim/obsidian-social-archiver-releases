@@ -568,8 +568,8 @@ export class PlatformDetector implements IService {
    * Platform-specific post ID extraction methods
    */
   private extractFacebookPostId(urlObj: URL): string | null {
-    // posts/123456
-    const postsMatch = urlObj.pathname.match(/\/posts\/(\d+)/);
+    // posts/123456, also behind a title slug: posts/{title-slug}/123456
+    const postsMatch = urlObj.pathname.match(/\/posts\/(?:[^/]+\/)?(\d+)/);
     if (postsMatch) return postsMatch[1] || null;
 
     // story_fbid=123456

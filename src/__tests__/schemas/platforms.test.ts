@@ -73,6 +73,14 @@ describe('Platform URL Schemas', () => {
 				'https://facebook.com/groups/mygroup/posts/123456789',
 				'https://facebook.com/groups/mygroup/permalink/123456789',
 
+				// Title slug before the id, percent-encoded or as typed
+				'https://www.facebook.com/johndoe/posts/%EC%95%A4%ED%8A%B8-samuel/29530537159944278/',
+				'https://www.facebook.com/johndoe/posts/앤트로픽의-글/29530537159944278/',
+				'https://www.facebook.com/johndoe/posts/a-title/pfbid0Abc123?rdid=x',
+				'https://www.facebook.com/johndoe/videos/a-title/123456789/',
+				'https://www.facebook.com/groups/mygroup/posts/%EC%95%A4%ED%8A%B8/123456789/',
+				'https://www.facebook.com/groups/mygroup/permalink/a-title/123456789/',
+
 				// Mobile URLs
 				'https://m.facebook.com/story.php?story_fbid=123456789',
 				'https://m.facebook.com/photo.php?fbid=123456789',
@@ -92,6 +100,9 @@ describe('Platform URL Schemas', () => {
 				'https://twitter.com/user/status/123',
 				'https://facebook.com',
 				'https://facebook.com/johndoe',
+				'https://facebook.com/johndoe/posts/a-title/',
+				'https://facebook.com/johndoe/posts/a-title/not-an-id/',
+				'https://facebook.com/johndoe/about/a-title/123456789/',
 				'not a url',
 				'',
 				'https://fakebook.com/posts/123',

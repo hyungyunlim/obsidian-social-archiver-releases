@@ -200,6 +200,18 @@ describe('ArchiveCliService', () => {
       expect(stubs.checkPendingCalls).toBeGreaterThanOrEqual(0);
     });
 
+    it('detects Facebook from a permalink with a title before the id', async () => {
+      const { plugin } = makePluginStub();
+      const svc = new ArchiveCliService(plugin);
+
+      const result = await svc.enqueueArchive(
+        'https://www.facebook.com/user/posts/%EC%95%A4%ED%8A%B8-samuel/29530537159944278/',
+        baseOpts,
+      );
+
+      expect(result.platform).toBe('facebook');
+    });
+
     it('rejects when the queue lock is already held', async () => {
       const { plugin } = makePluginStub({ lockAlreadyHeld: true });
       const svc = new ArchiveCliService(plugin);
