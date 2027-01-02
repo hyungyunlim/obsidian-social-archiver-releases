@@ -1,12 +1,12 @@
 /**
  * "Research this post": an engine (the user's own keys; on desktop also an
- * installed AI CLI), Quick or Deep (OpenAI and Gemini keys), an optional
- * focus. Quick runs while the modal shows progress — closing it keeps the run
- * going and a notice reports the result. Deep starts a background job on the
+ * installed AI CLI), Quick or Deep (a key whose provider has a background
+ * job), an optional focus. Quick runs while the modal shows progress — closing
+ * it keeps the run going and a notice reports the result. Deep starts a background job on the
  * provider and closes; ByokResearchRunner polls and saves it.
  */
 import { Modal, Notice, Platform, type App } from 'obsidian';
-import { BYOK_PROVIDERS, RESEARCH_MAX_FOCUS_CHARS, toStoredProviderId } from '../vendor/byok-ai-core';
+import { BYOK_PROVIDERS, RESEARCH_MAX_FOCUS_CHARS, toStoredProviderId, type ByokProviderId } from '../vendor/byok-ai-core';
 import type { AICommentEngineId, AIOutputLanguage } from '../types/ai-comment';
 import type { AICommentTarget } from '../services/ai-comment/AICommentSaver';
 import type { ByokService } from '../services/byok/ByokService';
@@ -35,8 +35,12 @@ export interface AIResearchModalOptions {
 export interface ResearchEngineOption {
   id: AICommentEngineId;
   label: string;
-  /** Set when the engine can run deep research (an OpenAI or Gemini key). */
+  /** Set when the engine can run deep research (an OpenAI, Anthropic or Gemini key). */
   deep: DeepResearchProvider | null;
+}
+
+function supportsDeep(provider: ByokProviderId): provider is DeepResearchProvider {
+  return BYOK_PROVIDERS[provider].capabilities.deepResearch;
 }
 
 /** The user's own keys first, then installed CLIs (Quick only). */
@@ -44,7 +48,7 @@ export function researchEngineOptions(byok: ByokService | null, clis: readonly A
   const own = (byok?.researchProviders() ?? []).map((provider): ResearchEngineOption => ({
     id: toStoredProviderId(provider),
     label: byokEngineLabel(provider),
-    deep: provider === 'openai' || provider === 'gemini' ? provider : null,
+    deep: supportsDeep(provider) ? provider : null,
   }));
   return [...own, ...clis.map((cli): ResearchEngineOption => ({ id: cli, label: AI_CLI_INFO[cli].displayName, deep: null }))];
 }

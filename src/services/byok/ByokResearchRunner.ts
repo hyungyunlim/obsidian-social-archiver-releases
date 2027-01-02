@@ -3,14 +3,16 @@
  *
  * Quick: one pass on an engine the plugin runs itself — a provider key (with
  * web search) or, on desktop, an installed CLI — through AICommentService's
- * `research` type. Deep (OpenAI, Gemini): a background job on the provider.
- * Its handle stays on this device (`byok.deepResearch.v1`, never data.json),
- * is polled every 15 s, resumed when the plugin loads and cancelled after an
- * hour; a failure offers "Run again", which resolves the model anew.
+ * `research` type. Deep (OpenAI, Anthropic, Gemini): a background job on the
+ * provider. Its handle stays on this device (`byok.deepResearch.v1`, never
+ * data.json), is polled every 15 s, resumed when the plugin loads and cancelled
+ * when it still runs past the provider's limit (`DEEP_RESEARCH_MAX_MS`); a
+ * failure offers "Run again", which resolves the model anew.
  */
 import {
   ARTICLE_CONTEXT_MAX_CHARS,
   ByokError,
+  DEEP_RESEARCH_MAX_MS,
   RESEARCH_MAX_FOCUS_CHARS,
   buildArticleContext,
   buildResearchPrompt,
@@ -18,6 +20,7 @@ import {
   excerptForBudget,
   fitTextToBudget,
   formatResearchReport,
+  parseDeepResearchHandle,
   toStoredProviderId,
   BYOK_PROVIDERS,
   type ByokDeepResearchHandle,
@@ -43,8 +46,6 @@ import { t } from '../../i18n';
 
 export const DEEP_RESEARCH_STORE_KEY = 'byok.deepResearch.v1';
 export const DEEP_RESEARCH_POLL_MS = 15_000;
-/** Gemini's own limit; OpenAI jobs past it are cancelled too. */
-export const DEEP_RESEARCH_TIMEOUT_MS = 60 * 60_000;
 
 export type DeepResearchProvider = ByokDeepResearchHandle['provider'];
 
@@ -214,12 +215,14 @@ export class ByokResearchRunner {
 
   private async poll(localId: string): Promise<void> {
     this.timers.delete(localId);
-    const record = this.active.get(localId);
+    let record = this.active.get(localId);
     const byok = this.deps.byok();
     if (!record || !byok || this.disposed) return;
     const { provider } = record.handle;
     try {
       const state = await (await byok.engine.client(provider)).pollDeepResearch(record.handle);
+      // Kept even while unloading: polling the old handle would start the same work again.
+      if ('handle' in state && state.handle) record = await this.moveTo(record, state.handle);
       if (this.disposed) return;
       if (state.status === 'completed') return await this.complete(record, state.result);
       if (state.status === 'failed' || state.status === 'cancelled') {
@@ -227,7 +230,7 @@ export class ByokResearchRunner {
       }
       // Still running past the limit. Only a known-running job is stopped: one
       // that finished while Obsidian was closed or offline is still collected.
-      if (this.now() - record.startedAt >= DEEP_RESEARCH_TIMEOUT_MS) {
+      if (this.now() - record.startedAt >= DEEP_RESEARCH_MAX_MS[provider]) {
         try {
           await (await byok.engine.client(provider)).cancelDeepResearch(record.handle);
         } catch {
@@ -243,6 +246,14 @@ export class ByokResearchRunner {
       }
     }
     this.schedulePoll(localId, DEEP_RESEARCH_POLL_MS);
+  }
+
+  /** The job goes on under a new handle (an Anthropic turn that paused). */
+  private async moveTo(record: DeepResearchRecord, handle: ByokDeepResearchHandle): Promise<DeepResearchRecord> {
+    const moved = { ...record, handle };
+    if (this.active.has(record.localId)) this.active.set(record.localId, moved);
+    await this.updateStore((records) => records.map((entry) => (entry.localId === record.localId ? moved : entry)));
+    return moved;
   }
 
   private async complete(record: DeepResearchRecord, result: ByokGenerateResult): Promise<void> {
@@ -362,14 +373,10 @@ function noteName(record: DeepResearchRecord): string {
 function isRecord(value: unknown): value is DeepResearchRecord {
   if (!value || typeof value !== 'object') return false;
   const record = value as Partial<DeepResearchRecord>;
-  const handle = record.handle as Partial<ByokDeepResearchHandle> | undefined;
   return (
     typeof record.localId === 'string' &&
     typeof record.filePath === 'string' &&
     typeof record.startedAt === 'number' &&
-    (handle?.provider === 'openai' || handle?.provider === 'gemini') &&
-    typeof handle.id === 'string' &&
-    typeof handle.model === 'string' &&
-    typeof handle.startedAt === 'number'
+    parseDeepResearchHandle(record.handle) !== null
   );
 }

@@ -75,7 +75,7 @@ export const BYOK_PROVIDERS: Readonly<Record<ByokProviderId, ByokProviderSpec>> 
     keyCreateUrl: 'https://platform.claude.com/settings/keys',
     billingUrl: 'https://platform.claude.com/settings/billing',
     privacyUrl: 'https://www.anthropic.com/legal/privacy',
-    capabilities: { webSearch: true, deepResearch: false, streaming: true },
+    capabilities: { webSearch: true, deepResearch: true, streaming: true },
     dataUseNote: false,
     userEndpoint: false,
   },

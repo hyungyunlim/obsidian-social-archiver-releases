@@ -51,6 +51,9 @@ export interface ByokArticleInput {
   body: string;
   transcript?: string;
   ocrText?: string;
+  /** The link card under a post: often the only place its address is (the body has none). */
+  externalLink?: string | null;
+  externalLinkTitle?: string | null;
   /** Usually `buildCommentsDigest(...)`. */
   commentsText?: string;
 }
@@ -71,8 +74,10 @@ export function buildArticleContext(input: ByokArticleInput, options: { maxChars
 
   const transcript = input.transcript?.trim();
   const ocrText = input.ocrText?.trim();
+  const link = input.externalLink?.trim();
   const articleText = [
     input.body.trim(),
+    link && !input.body.includes(link) ? `Attached link: ${oneLine(`${input.externalLinkTitle ?? ''} ${link}`)}` : '',
     transcript ? `Transcript:\n${transcript}` : '',
     ocrText ? `Text in images (OCR):\n${ocrText}` : '',
   ]

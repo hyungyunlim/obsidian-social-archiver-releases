@@ -5,7 +5,6 @@ import {
   ByokResearchRunner,
   DEEP_RESEARCH_POLL_MS,
   DEEP_RESEARCH_STORE_KEY,
-  DEEP_RESEARCH_TIMEOUT_MS,
   ResearchError,
   type DeepResearchRecord,
   type ResearchNoticeAction,
@@ -14,7 +13,13 @@ import { createObsidianByokStore } from '../../../services/byok/ObsidianByokStor
 import type { AICommentTarget } from '../../../services/ai-comment/AICommentSaver';
 import type { AICommentMeta } from '../../../types/ai-comment';
 import type { PostData } from '../../../types/post';
-import type { AICommentBudget, ByokHttpRequest } from '../../../vendor/byok-ai-core';
+import {
+  DEEP_RESEARCH_MAX_MS,
+  type AICommentBudget,
+  type ByokDeepResearchHandle,
+  type ByokDeepResearchState,
+  type ByokHttpRequest,
+} from '../../../vendor/byok-ai-core';
 import { byokFixture, openaiAnswer, openaiModels, readyOpenAI, type ScriptedAnswer } from './byokTestKit';
 
 const PATH = 'Social Archives/X/2026/11/Kubernetes at ten.md';
@@ -247,7 +252,7 @@ describe('ByokResearchRunner deep research', () => {
     let now = 1_000_000;
     const { runner, scheduler, saved } = await setup([{ status: 503, json: { error: { message: 'offline' } } }, completed], { now: () => now });
     await runner.startDeep({ target: fakeTarget().target, provider: 'openai' });
-    now += 2 * DEEP_RESEARCH_TIMEOUT_MS;
+    now += 2 * DEEP_RESEARCH_MAX_MS.openai;
     await scheduler.tick(); // the poll request fails: not a reason to give up
     expect(scheduler.delays()).toEqual([DEEP_RESEARCH_POLL_MS]);
     await scheduler.tick();
@@ -258,14 +263,45 @@ describe('ByokResearchRunner deep research', () => {
     let now = 1_000_000;
     const { runner, scheduler, store, notices, fixture } = await setup([], { now: () => now });
     await runner.startDeep({ target: fakeTarget().target, provider: 'openai' });
-    now += DEEP_RESEARCH_TIMEOUT_MS;
+    now += DEEP_RESEARCH_MAX_MS.openai;
     await scheduler.tick();
 
     expect(fixture.transport.calls.some((req) => req.method === 'POST' && req.url.endsWith('/v1/responses/resp_deep_1/cancel'))).toBe(true);
     expect(await stored(store)).toEqual([]);
-    expect(notices.at(-1)?.message).toBe('Deep research on “Kubernetes at ten” ran for over an hour and was stopped.');
+    expect(notices.at(-1)?.message).toBe('Deep research on “Kubernetes at ten” took too long and was stopped.');
     expect(notices.at(-1)?.action?.label).toBe('Run again');
     expect(scheduler.delays()).toEqual([]);
+  });
+
+  it('goes on under the handle an Anthropic job moved to, for up to a day, also across a restart', async () => {
+    const batch: ByokDeepResearchHandle = {
+      provider: 'anthropic',
+      id: 'msgbatch_1',
+      model: 'claude-opus-5-6',
+      startedAt: 0,
+      resume: { system: 'S', prompt: 'P', previous: [] },
+    };
+    const moved: ByokDeepResearchHandle = { ...batch, id: 'msgbatch_2', resume: { system: 'S', prompt: 'P', previous: ['msgbatch_1'] } };
+    const now = 1_000_000;
+    const { runner, make, store, scheduler, fixture, notices } = await setup([], { now: () => now });
+    const record = { localId: 'l1', filePath: PATH, archiveId: null, handle: batch, startedAt: now - 2 * DEEP_RESEARCH_MAX_MS.openai };
+    await store.set(DEEP_RESEARCH_STORE_KEY, JSON.stringify([record]));
+    let answer!: (state: ByokDeepResearchState) => void;
+    const pollDeepResearch = vi.fn((_handle: ByokDeepResearchHandle) => new Promise<ByokDeepResearchState>((resolve) => (answer = resolve)));
+    vi.spyOn(fixture.service.engine, 'client').mockResolvedValue({ pollDeepResearch } as never);
+
+    await runner.resume();
+    await scheduler.tick();
+    expect(pollDeepResearch).toHaveBeenLastCalledWith(batch);
+    // Obsidian closes while the poll is in flight: the new handle is kept all the same.
+    runner.dispose();
+    answer({ status: 'running', handle: moved });
+    await vi.waitFor(async () => expect(await stored(store)).toEqual([{ ...record, handle: moved }]));
+
+    await make().resume();
+    await scheduler.tick();
+    expect(pollDeepResearch).toHaveBeenLastCalledWith(moved);
+    expect(notices).toEqual([]);
   });
 
   it('keeps a finished report it has no room for, and saves it on Try again', async () => {

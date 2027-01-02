@@ -45,10 +45,12 @@ export const MODEL_LIST_TTL_MS = 86_400_000;
  * aistudio.google.com/docs/models + /deep-research and
  * openrouter.ai/api/v1/models. Replacements are the providers' own, except
  * gpt-5-mini/nano → gpt-6-luna (the official ones cost several times more).
+ * 2027-01-02: Anthropic's `deepResearch` only. Raise `updatedAt` with every
+ * change here: on the same date a remote copy wins (engine.ts `newest`).
  */
 export const BUNDLED_MODEL_CATALOG: ByokModelCatalog = {
   schemaVersion: 1,
-  updatedAt: '2026-11-04',
+  updatedAt: '2027-01-02',
   providers: {
     openai: {
       preferences: {
@@ -107,7 +109,8 @@ export const BUNDLED_MODEL_CATALOG: ByokModelCatalog = {
         comment: ['claude-haiku-5-5', 'claude-haiku-*'],
         chat: ['claude-haiku-5-5', 'claude-haiku-*'],
         research: ['claude-sonnet-5-5', 'claude-sonnet-*', 'claude-haiku-5-5', 'claude-haiku-*'],
-        deepResearch: [],
+        // Batches are half price, so Opus costs here what Sonnet costs in `research`.
+        deepResearch: ['claude-opus-5-6*', 'claude-opus-*', 'claude-sonnet-*'],
       },
       deprecated: [{ id: 'claude-sonnet-4-5*', retiresAt: '2026-11-30', replacement: 'claude-sonnet-5-5' }],
       retired: [

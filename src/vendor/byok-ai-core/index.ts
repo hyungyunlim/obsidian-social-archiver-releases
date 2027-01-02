@@ -146,7 +146,9 @@ export {
   type ByokErrorCode,
 } from './errors';
 export {
+  DEEP_RESEARCH_MAX_MS,
   createByokClient,
+  parseDeepResearchHandle,
   type ByokCitation,
   type ByokClient,
   type ByokDeepResearchHandle,

@@ -26,15 +26,26 @@ export interface ReleaseNote {
  * Minor patches (e.g., 2.3.1, 2.3.2) without entries are silently skipped.
  */
 export const RELEASE_NOTES: Record<string, ReleaseNote> = {
+  '4.17.3': {
+    title: 'Deep research with your Anthropic key',
+    date: '2027-01-02',
+    notes: `## New
+
+- **Deep research works with an Anthropic key.** In "Research this post", choose your Anthropic key and set Depth to Deep. Until now, Deep needed an OpenAI or Gemini key. It usually finishes within an hour, and you can close Obsidian while it runs: the report is saved to the note the next time you open it. Usage is billed to your Anthropic account.
+
+## Fixed
+
+- **With an Anthropic key, research can open the post's links.** The same goes for chat with web search on. Before, the addresses in a post were refused. Pages that need a sign-in still cannot be opened.
+- **The link card of a post is no longer left out.** When a post's link is shown only as a card, its address is now passed on to research and chat on your own key.
+- **Cleaner reports.** A working note the AI wrote before the report, such as "The PDF did not open, I will look elsewhere", is no longer saved above it.
+- **Lines that start with "Dr.", "Mr." or "No." stay as you wrote them.** The post composer turned such a line into a numbered list when you opened the post again. An empty last item in a numbered list no longer disappears, and quotes in a link's title no longer break the link.`,
+  },
   '4.17.2': {
     title: 'Facebook links with a title in them are recognized',
     date: '2026-12-31',
     notes: `## Fixed
 
-- **Facebook links that carry the post's title are recognized.** Facebook sometimes puts the first words of a post in its link, before the number (\`/posts/a-title/123456789/\`). The post composer and the command line did not see such a link as a Facebook post. Posts, group posts and videos all work now.
-
-> [!NOTE]
-> Links whose title is not in Latin letters, such as Korean or Japanese, are recognized too, but saving them also needs a server update that is not out yet.`,
+- **Facebook links that carry the post's title are recognized.** Facebook sometimes puts the first words of a post in its link, before the number (\`/posts/a-title/123456789/\`). The post composer and the command line did not see such a link as a Facebook post. Posts, group posts and videos all work now, whatever language the title is in.`,
   },
   '4.17.1': {
     title: 'Codex keeps working when OpenAI changes its models',

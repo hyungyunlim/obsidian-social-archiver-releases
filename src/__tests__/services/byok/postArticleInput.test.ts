@@ -13,6 +13,11 @@ const base = {
 } as unknown as PostData;
 
 describe('buildPostArticleInput', () => {
+  it('takes the link card, whose address is often not in the body', () => {
+    const card = { externalLink: 'https://a.example/paper', externalLinkTitle: 'The paper' };
+    expect(buildPostArticleInput({ ...base, metadata: { ...base.metadata, ...card } })).toMatchObject(card);
+  });
+
   it('reads the body, quoted and embedded posts, transcript, image text and comments', () => {
     const input = buildPostArticleInput({
       ...base,

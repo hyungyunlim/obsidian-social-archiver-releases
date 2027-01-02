@@ -7,8 +7,15 @@
  * tool versions, the ones every Claude model, platform and ZDR setting accepts.
  * A server-tool turn that pauses (`stop_reason: 'pause_turn'`) is resent with
  * the paused content, at most 3 times.
+ * Deep research (Message Batches, docs checked 2027-01-02): the Messages API
+ * has no background mode, so the run is a batch of one request, at half the
+ * token price. `POST /v1/messages/batches`, polled `GET …/{id}`, read from
+ * `GET …/{id}/results`, cancelled `POST …/{id}/cancel`. Most end within an
+ * hour; after 24 the batch expires. Results stay for 29 days. These endpoints
+ * answer no CORS preflight, so a webview host must send them another way.
  */
-import type { ByokGenerateRequest } from './client';
+import type { ByokDeepResearchHandle, ByokGenerateRequest, ByokGenerateResult } from './client';
+import type { ByokProviderId } from './providers';
 import type { ByokHttpResponse } from './transport';
 import {
   type AdapterContext,
@@ -28,7 +35,7 @@ import {
   streamReporter,
   usageOf,
 } from './adapter-shared';
-import { normalizeProviderError } from './errors';
+import { ByokError, normalizeProviderError } from './errors';
 import { readSseFrames } from './sse';
 
 const MAX_CONTINUATIONS = 3;
@@ -36,20 +43,38 @@ const WEB_TOOLS = [
   { type: 'web_search_20250305', name: 'web_search', max_uses: 5 },
   { type: 'web_fetch_20250910', name: 'web_fetch', max_uses: 5 },
 ];
+/**
+ * ponytail: fixed ceilings that bound one run's bill (15 searches are $0.15,
+ * and every page read is input again on each later step); tune with real runs.
+ */
+const DEEP_WEB_TOOLS = [
+  { type: 'web_search_20250305', name: 'web_search', max_uses: 15 },
+  { type: 'web_fetch_20250910', name: 'web_fetch', max_uses: 10, max_content_tokens: 20_000 },
+];
+/** Report and progress text; outputTokenLimit adds the room for thinking. */
+const DEEP_MAX_OUTPUT_TOKENS = 16_000;
 
 type Reporter = ReturnType<typeof streamReporter>;
 
+/**
+ * The article goes in `system`, except with the web on: web_fetch opens only
+ * addresses it has seen in a user message, a search result or a fetched page,
+ * so the links of a post that is only in `system` are refused
+ * (`url_not_in_prior_context`). It then opens the first user turn.
+ */
 function requestBody(req: ByokGenerateRequest, paused: readonly JsonRecord[]) {
-  const system = [
-    ...(req.system ? [{ type: 'text', text: req.system }] : []),
-    ...(req.context ? [{ type: 'text', text: req.context, cache_control: { type: 'ephemeral' } }] : []),
-  ];
+  const article = req.context ? [{ type: 'text', text: req.context, cache_control: { type: 'ephemeral' } }] : [];
+  const inTurn = req.webSearch ? article : [];
+  const system = [...(req.system ? [{ type: 'text', text: req.system }] : []), ...(req.webSearch ? [] : article)];
   return {
     model: req.model,
     max_tokens: outputTokenLimit(req),
     ...(system.length > 0 ? { system } : {}),
     messages: [
-      ...req.messages.map((message) => ({ role: message.role, content: message.content })),
+      ...req.messages.map(({ role, content }, index) => ({
+        role,
+        content: index === 0 && inTurn.length > 0 ? [...inTurn, { type: 'text', text: content }] : content,
+      })),
       // Every paused response goes back unchanged, in order (thinking signatures, encrypted search results).
       ...(paused.length > 0 ? [{ role: 'assistant', content: paused }] : []),
     ],
@@ -62,51 +87,153 @@ export const anthropicAdapter: ByokAdapter = {
   async generate(ctx, req, handlers) {
     const report = streamReporter(handlers);
     const text = textJoiner(report);
-    const content: JsonRecord[] = [];
-    const usage = { input: 0, output: 0, cached: 0, searches: 0 };
-    let model = req.model;
-    let stopReason: string | undefined;
-    for (let continuation = 0; ; continuation++) {
-      const res = await send(ctx, request(ctx, 'POST', '/messages', requestBody(req, content), req));
-      const message = req.stream ? await readMessageStream(ctx, res, req.signal, report, text) : asRecord(await readJson(ctx, res)) ?? {};
-      content.push(...records(message.content));
-      const counts = asRecord(message.usage);
-      const cacheRead = num(counts?.cache_read_input_tokens) ?? 0;
-      usage.input += (num(counts?.input_tokens) ?? 0) + (num(counts?.cache_creation_input_tokens) ?? 0) + cacheRead;
-      usage.output += num(counts?.output_tokens) ?? 0;
-      usage.cached += cacheRead;
-      usage.searches += num(asRecord(counts?.server_tool_use)?.web_search_requests) ?? 0;
-      model = str(message.model) ?? model;
-      stopReason = str(message.stop_reason);
-      if (stopReason !== 'pause_turn' || continuation >= MAX_CONTINUATIONS) break;
-    }
-    const citations = citationCollector();
-    for (const block of content) {
-      for (const citation of records(block.citations)) {
-        if (citation.type === 'web_search_result_location') citations.add(citation.url, citation.title);
+    const turn: JsonRecord[] = [];
+    do {
+      const res = await send(ctx, request(ctx, 'POST', '/messages', requestBody(req, turnContent(turn)), req));
+      turn.push(req.stream ? await readMessageStream(ctx, res, req.signal, report, text) : asRecord(await readJson(ctx, res)) ?? {});
+    } while (isPaused(turn) && turn.length <= MAX_CONTINUATIONS);
+    return turnResult(ctx.provider, req.model, turn);
+  },
+
+  deepResearch: {
+    async start(ctx, req) {
+      const resume = {
+        system: req.system,
+        ...(req.context ? { context: req.context } : {}),
+        prompt: req.prompt,
+        previous: [],
+      };
+      const id = await startBatch(ctx, req.model, resume, [], req.signal);
+      return { provider: 'anthropic', id, model: req.model, startedAt: Date.now(), resume };
+    },
+
+    async poll(ctx, handle) {
+      const batch = asRecord(await readJson(ctx, await send(ctx, request(ctx, 'GET', batchPath(handle.id)))));
+      if (batch?.processing_status !== 'ended') return { status: 'running' };
+      const { resume } = handle;
+      const turn: JsonRecord[] = [];
+      for (const id of [...(resume?.previous ?? []), handle.id]) {
+        const outcome = await batchOutcome(ctx, id);
+        if (outcome instanceof ByokError) return { status: outcome.code === 'cancelled' ? 'cancelled' : 'failed', error: outcome };
+        turn.push(outcome);
       }
-    }
-    return finishResult(ctx.provider, {
-      text: joinText(content),
-      model,
-      usage: usageOf({
-        inputTokens: usage.input,
-        outputTokens: usage.output,
-        cachedInputTokens: usage.cached,
-        webSearchCalls: usage.searches || undefined,
-      }),
-      citations: citations.list(),
-      finishReason:
-        stopReason === 'end_turn' || stopReason === 'stop_sequence'
-          ? 'stop'
-          : stopReason === 'max_tokens' || stopReason === 'model_context_window_exceeded'
-            ? 'length'
-            : stopReason === 'refusal'
-              ? 'content_filter'
-              : 'other',
-    });
+      if (resume && isPaused(turn) && turn.length <= MAX_CONTINUATIONS) {
+        const id = await startBatch(ctx, handle.model, resume, turnContent(turn));
+        return { status: 'running', handle: { ...handle, id, resume: { ...resume, previous: [...resume.previous, handle.id] } } };
+      }
+      try {
+        return { status: 'completed', result: turnResult(ctx.provider, handle.model, turn) };
+      } catch (error) {
+        if (error instanceof ByokError) return { status: 'failed', error };
+        throw error;
+      }
+    },
+
+    async cancel(ctx, handle) {
+      await send(ctx, request(ctx, 'POST', `${batchPath(handle.id)}/cancel`));
+    },
   },
 };
+
+const batchPath = (id: string) => `/messages/batches/${encodeURIComponent(id)}`;
+
+/** A batch of one Messages request → its id. A paused turn goes on in a new batch that carries its content. */
+async function startBatch(
+  ctx: AdapterContext,
+  model: string,
+  resume: NonNullable<ByokDeepResearchHandle['resume']>,
+  paused: readonly JsonRecord[],
+  signal?: AbortSignal,
+): Promise<string> {
+  const params = {
+    ...requestBody(
+      {
+        model,
+        system: resume.system,
+        context: resume.context,
+        messages: [{ role: 'user', content: resume.prompt }],
+        maxOutputTokens: DEEP_MAX_OUTPUT_TOKENS,
+        webSearch: true,
+      },
+      paused,
+    ),
+    tools: DEEP_WEB_TOOLS,
+  };
+  const body = { requests: [{ custom_id: 'research', params }] };
+  const batch = asRecord(await readJson(ctx, await send(ctx, request(ctx, 'POST', '/messages/batches', body, { signal }))));
+  const id = str(batch?.id);
+  if (!id) throw new ByokError('unknown', 'Anthropic did not return a batch id.', { provider: ctx.provider });
+  return id;
+}
+
+/** An ended batch's Message, or why it has none. One request, so the `.jsonl` results are one JSON line. */
+async function batchOutcome(ctx: AdapterContext, id: string): Promise<JsonRecord | ByokError> {
+  const { provider } = ctx;
+  const line = asRecord(await readJson(ctx, await send(ctx, request(ctx, 'GET', `${batchPath(id)}/results`))));
+  const result = asRecord(line?.result);
+  switch (result?.type) {
+    case 'succeeded':
+      return asRecord(result.message) ?? {};
+    case 'errored':
+      return normalizeProviderError(provider, 200, JSON.stringify(result.error ?? {}));
+    case 'canceled':
+      return new ByokError('cancelled', 'The research was cancelled.', { provider });
+    case 'expired':
+      return new ByokError('provider_unavailable', 'Anthropic did not get to the research within 24 hours.', { provider });
+    default:
+      return new ByokError('unknown', 'Anthropic sent an answer this app cannot read.', { provider });
+  }
+}
+
+/** A turn is every response to one user message: one, or several when it paused. */
+function isPaused(turn: readonly JsonRecord[]): boolean {
+  return turn[turn.length - 1]?.stop_reason === 'pause_turn';
+}
+
+function turnContent(turn: readonly JsonRecord[]): JsonRecord[] {
+  return turn.flatMap((message) => records(message.content));
+}
+
+function turnResult(provider: ByokProviderId, requestedModel: string, turn: readonly JsonRecord[]): ByokGenerateResult {
+  const content = turnContent(turn);
+  const usage = { input: 0, output: 0, cached: 0, searches: 0 };
+  let model = requestedModel;
+  for (const message of turn) {
+    const counts = asRecord(message.usage);
+    const cacheRead = num(counts?.cache_read_input_tokens) ?? 0;
+    usage.input += (num(counts?.input_tokens) ?? 0) + (num(counts?.cache_creation_input_tokens) ?? 0) + cacheRead;
+    usage.output += num(counts?.output_tokens) ?? 0;
+    usage.cached += cacheRead;
+    usage.searches += num(asRecord(counts?.server_tool_use)?.web_search_requests) ?? 0;
+    model = str(message.model) ?? model;
+  }
+  const stopReason = str(turn[turn.length - 1]?.stop_reason);
+  const citations = citationCollector();
+  for (const block of content) {
+    for (const citation of records(block.citations)) {
+      if (citation.type === 'web_search_result_location') citations.add(citation.url, citation.title);
+    }
+  }
+  return finishResult(provider, {
+    text: joinText(content),
+    model,
+    usage: usageOf({
+      inputTokens: usage.input,
+      outputTokens: usage.output,
+      cachedInputTokens: usage.cached,
+      webSearchCalls: usage.searches || undefined,
+    }),
+    citations: citations.list(),
+    finishReason:
+      stopReason === 'end_turn' || stopReason === 'stop_sequence'
+        ? 'stop'
+        : stopReason === 'max_tokens' || stopReason === 'model_context_window_exceeded'
+          ? 'length'
+          : stopReason === 'refusal'
+            ? 'content_filter'
+            : 'other',
+  });
+}
 
 /**
  * Text blocks in order. Blocks that follow each other are one passage (Claude

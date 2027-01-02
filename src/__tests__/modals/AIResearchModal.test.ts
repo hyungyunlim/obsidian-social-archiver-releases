@@ -59,10 +59,11 @@ describe('AIResearchModal', () => {
     notices.length = 0;
   });
 
-  it('lists own keys, then installed CLIs; deep only for OpenAI and Gemini keys', () => {
-    expect(researchEngineOptions(byok(['openai', 'anthropic']), ['claude']).map(({ id, label, deep }) => [id, label, deep])).toEqual([
+  it('lists own keys, then installed CLIs; deep only for keys with a background job', () => {
+    expect(researchEngineOptions(byok(['openai', 'anthropic', 'openrouter']), ['claude']).map(({ id, label, deep }) => [id, label, deep])).toEqual([
       ['openai-api', 'OpenAI (my key)', 'openai'],
-      ['anthropic-api', 'Anthropic (my key)', null],
+      ['anthropic-api', 'Anthropic (my key)', 'anthropic'],
+      ['openrouter-api', 'OpenRouter (my key)', null],
       ['claude', 'Claude Code', null],
     ]);
   });

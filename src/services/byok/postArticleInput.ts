@@ -20,6 +20,8 @@ export function buildPostArticleInput(post: PostData): ByokArticleInput {
     platform: post.platform,
     url: post.originalUrl || post.url,
     body: postBody(post),
+    externalLink: post.metadata?.externalLink,
+    externalLinkTitle: post.metadata?.externalLinkTitle,
     transcript,
     ocrText: (post.userNotes ?? []).map((note) => ocrNoteText(note.content)).filter(Boolean).join('\n\n'),
     commentsText: post.comments?.length ? buildCommentsDigest(post.comments) : undefined,

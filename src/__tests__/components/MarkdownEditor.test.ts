@@ -32,6 +32,12 @@ describe('MarkdownEditor composer Markdown', () => {
     expect(composerMarkdown(makeEditor(markdown))).toBe(markdown);
   });
 
+  it('keeps a line that starts with a title or abbreviation', () => {
+    // tiptap before 3.35.1 read these as an ordered list and dropped the first word.
+    const markdown = 'Dr. Kim said hello.\n\nSt. Paul is a city.\n\nNo. 5';
+    expect(composerMarkdown(makeEditor(markdown))).toBe(markdown);
+  });
+
   it('keeps a single line break (the community extension merged lines)', () => {
     expect(composerMarkdown(makeEditor('줄\n바꿈'))).toBe('줄\n바꿈');
 

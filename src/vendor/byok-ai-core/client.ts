@@ -1,6 +1,6 @@
 /**
  * One provider, one key, the host's transport: validate, list models,
- * generate (streamed or not), and deep research (OpenAI, Gemini). Every
+ * generate (streamed or not), and deep research (OpenAI, Anthropic, Gemini). Every
  * failure is a ByokError; nothing here stores the key or puts it in a URL.
  */
 import type { ByokAdapter, AdapterContext } from './adapter-shared';
@@ -69,7 +69,7 @@ export interface ByokGenerateResult {
 }
 
 export interface ByokDeepResearchRequest {
-  /** OpenAI: a Responses model (catalog `deepResearch`); Gemini: the Deep Research agent id. */
+  /** OpenAI, Anthropic: a listed model (catalog `deepResearch`); Gemini: the Deep Research agent id. */
   model: string;
   system: string;
   context?: string | undefined;
@@ -80,17 +80,59 @@ export interface ByokDeepResearchRequest {
 
 /** JSON-safe: persist it to resume polling after a restart. */
 export interface ByokDeepResearchHandle {
-  provider: 'openai' | 'gemini';
+  provider: 'openai' | 'anthropic' | 'gemini';
   id: string;
   model: string;
   /** Epoch ms. */
   startedAt: number;
+  /** Anthropic: what a paused turn needs to go on in a new batch — the request, and the batches before `id`. */
+  resume?: { system: string; context?: string; prompt: string; previous: string[] };
+}
+
+/**
+ * When to cancel a job that a poll has just reported as still running: an hour
+ * is Gemini's own limit, a day is when an Anthropic batch expires. Never a
+ * reason to drop a job without polling it: one that finished while the app was
+ * closed is still waiting at the provider.
+ */
+export const DEEP_RESEARCH_MAX_MS: Readonly<Record<ByokDeepResearchHandle['provider'], number>> = {
+  openai: 60 * 60_000,
+  anthropic: 24 * 60 * 60_000,
+  gemini: 60 * 60_000,
+};
+
+/** A persisted handle read back, or null when it is not one. */
+export function parseDeepResearchHandle(value: unknown): ByokDeepResearchHandle | null {
+  const raw = asRecord(value);
+  const provider = (['openai', 'anthropic', 'gemini'] as const).find((id) => id === raw?.provider);
+  if (!raw || !provider || typeof raw.id !== 'string' || typeof raw.model !== 'string' || typeof raw.startedAt !== 'number') {
+    return null;
+  }
+  const resume = asRecord(raw.resume);
+  return {
+    provider,
+    id: raw.id,
+    model: raw.model,
+    startedAt: raw.startedAt,
+    ...(resume && typeof resume.system === 'string' && typeof resume.prompt === 'string' && Array.isArray(resume.previous)
+      ? {
+          resume: {
+            system: resume.system,
+            ...(typeof resume.context === 'string' ? { context: resume.context } : {}),
+            prompt: resume.prompt,
+            previous: resume.previous.filter((id): id is string => typeof id === 'string'),
+          },
+        }
+      : {}),
+  };
 }
 
 export type ByokDeepResearchState =
-  | { status: 'queued' | 'running' }
+  /** `handle`: the job goes on under a new id. Persist this one in place of the handle that was polled. */
+  | { status: 'queued' | 'running'; handle?: ByokDeepResearchHandle }
   | { status: 'completed'; result: ByokGenerateResult }
-  | { status: 'failed' | 'cancelled'; error: ByokError };
+  | { status: 'failed'; error: ByokError }
+  | { status: 'cancelled'; error: ByokError };
 
 export type ByokValidateResult =
   | { ok: true; models: ByokModelInfo[]; freeTier?: boolean }
@@ -102,7 +144,7 @@ export interface ByokClient {
   validateKey(): Promise<ByokValidateResult>;
   listModels(): Promise<ByokModelInfo[]>;
   generate(req: ByokGenerateRequest, handlers?: ByokGenerateHandlers): Promise<ByokGenerateResult>;
-  /** OpenAI and Gemini only (a background job on the provider). */
+  /** OpenAI, Anthropic and Gemini only (a background job on the provider). */
   startDeepResearch(req: ByokDeepResearchRequest): Promise<ByokDeepResearchHandle>;
   /**
    * Rejects with a ByokError when the poll request itself fails (keep polling

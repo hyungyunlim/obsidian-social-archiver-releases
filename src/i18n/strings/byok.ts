@@ -339,12 +339,12 @@ export const byokStrings = {
   'byok.research.quickDesc': { en: 'One pass, about 30 seconds to 2 minutes.', ko: '한 번에 실행해요. 약 30초~2분 걸려요.' },
   'byok.research.deep': { en: 'Deep', ko: '심층' },
   'byok.research.deepDesc': {
-    en: 'A background job on {provider} that can take up to an hour. You get a notice when it is saved.',
-    ko: '{provider}에서 백그라운드로 실행해 최대 1시간 걸릴 수 있어요. 저장되면 알려 드려요.',
+    en: 'A background job on {provider} that usually finishes within an hour. You can close Obsidian: the report is saved the next time you open this vault on this device.',
+    ko: '{provider}에서 백그라운드로 실행하고 보통 1시간 안에 끝나요. Obsidian을 꺼도 계속되고, 이 기기에서 이 보관함을 다시 열면 리포트를 저장해요.',
   },
   'byok.research.deepUnavailable': {
-    en: 'Deep research needs an OpenAI or Gemini key.',
-    ko: '심층 리서치는 OpenAI 또는 Gemini 키가 필요해요.',
+    en: 'Deep research needs an OpenAI, Anthropic or Gemini key.',
+    ko: '심층 리서치는 OpenAI, Anthropic 또는 Gemini 키가 필요해요.',
   },
   'byok.research.focus': { en: 'Focus (optional)', ko: '초점(선택)' },
   'byok.research.focusPlaceholder': {
@@ -361,8 +361,8 @@ export const byokStrings = {
   'byok.research.saved': { en: 'Research saved to the note.', ko: '리서치를 노트에 저장했어요.' },
   'byok.research.failed': { en: 'Research failed: {reason}', ko: '리서치 실패: {reason}' },
   'byok.research.deepStarted': {
-    en: 'Deep research started on {provider}. It can take up to an hour; you get a notice when it is saved.',
-    ko: '{provider}에서 심층 리서치를 시작했어요. 최대 1시간 걸릴 수 있고, 저장되면 알려 드려요.',
+    en: 'Deep research started on {provider}. It usually finishes within an hour; you get a notice when it is saved.',
+    ko: '{provider}에서 심층 리서치를 시작했어요. 보통 1시간 안에 끝나고, 저장되면 알려 드려요.',
   },
   'byok.research.deepRunning': {
     en: 'Deep research is already running for this post.',
@@ -371,8 +371,8 @@ export const byokStrings = {
   'byok.research.deepSaved': { en: 'Deep research saved to “{note}”.', ko: '심층 리서치를 “{note}”에 저장했어요.' },
   'byok.research.deepFailed': { en: 'Deep research on “{note}” failed: {reason}', ko: '“{note}” 심층 리서치 실패: {reason}' },
   'byok.research.deepTimedOut': {
-    en: 'Deep research on “{note}” ran for over an hour and was stopped.',
-    ko: '“{note}” 심층 리서치가 1시간을 넘겨 중단했어요.',
+    en: 'Deep research on “{note}” took too long and was stopped.',
+    ko: '“{note}” 심층 리서치가 너무 오래 걸려 중단했어요.',
   },
   'byok.research.deepNoRoom': {
     en: 'Deep research on “{note}” is ready, but the note has too much AI comment text. Delete some AI comments, then try again.',
